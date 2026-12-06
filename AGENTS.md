@@ -8,3 +8,5 @@
 - Pages deployment is from master only. Keep the Vite repository base path.
 
 - The local operator UI is enabled only on the exact loopback origin http://127.0.0.1:8765. No public API calls in local mode. Same-origin session capability is memory only; never send it to GitHub. Live control requires host and per-run opt-in and server-side plan bounds.
+
+- Private native trace data crosses only the same-origin local metadata contract. Public native traces must be limited to the approved hosted fixture metadata, correlated to the GitHub run and attempt. Never infer node success or display simulated progress as actual; show unobserved, stale, and disconnected states explicitly.
