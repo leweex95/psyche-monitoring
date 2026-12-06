@@ -2,6 +2,8 @@ import React, {useRef,useState} from "react";
 import {createRoot} from "react-dom/client";
 import {BarChart,Bar,XAxis,YAxis,Tooltip,ResponsiveContainer,Legend,LineChart,Line} from "recharts";
 import {RemotePanel} from "./RemotePanel";
+import {LocalPanel} from "./LocalPanel";
+import {isLocalOperator} from "./local";
 import {parseReport,parseImport,mergeReports,eligibleRate,displayDecision,compatible,runTime,type Report,type Group} from "./report";
 import {fixture} from "./example";
 import "./style.css";
@@ -18,6 +20,8 @@ function Metric({name,value,detail}:{name:string;value:string;detail:string}){re
 function Status({status,children}:{status:string;children:React.ReactNode}){return <span className={"status "+status}>{children}</span>}
 function Panel({id,title,sub,children}:{id?:string;title:string;sub?:string;children:React.ReactNode}){return <section className="panel" id={id}><div className="panel-heading"><h2>{title}</h2>{sub&&<p>{sub}</p>}</div>{children}</section>}
 function Dashboard(){
+ const privateLocal=isLocalOperator();
+ const ExecutionPanel=privateLocal?LocalPanel:RemotePanel;
  const [reports,setReports]=useState<Report[]>([]);
  const reportsRef=useRef<Report[]>([]);
  const replaceReports=(next:Report[])=>{reportsRef.current=next;setReports(next)};
@@ -56,14 +60,14 @@ function Dashboard(){
    <div className="nav-label">WORKSPACE</div>
    <nav aria-label="Dashboard navigation"><a href="#overview">Overview</a><a href="#providers">Provider capabilities</a><a href="#performance">Performance</a><a href="#history">Run history</a><a href="#evidence">Evidence & gates</a></nav>
    <div className="nav-label">EXECUTION</div><nav aria-label="Execution navigation"><a href="#execution">Launch experiment</a></nav>
-   <div className="side-foot"><span className="privacy-dot"/> Connected fixture viewer <p>Private imports stay in memory.<br/>Only approved synthetic history is public.</p><a href="https://github.com/leweex95/psyche-monitoring" target="_blank" rel="noreferrer">Source repository ↗</a></div>
+   <div className="side-foot"><span className="privacy-dot"/> {privateLocal?"Private local operator":"Connected fixture viewer"} <p>{privateLocal?<>Loopback only.<br/>Local reports remain on this machine.</>:<>Private imports stay in memory.<br/>Only approved synthetic history is public.</>}</p><a href="https://github.com/leweex95/psyche-monitoring" target="_blank" rel="noreferrer">Source repository ↗</a></div>
   </aside>
   <main>
    <header className="top"><div><div className="eyebrow top-kicker">ENGINEERING / OBSERVABILITY</div><h1>Provider reliability</h1><p className="muted">Inspect benchmark evidence, capabilities and historical runs.</p></div><div className="actions"><input ref={input} type="file" accept=".json,application/json" multiple hidden onChange={e=>void loadFiles(e.target.files)}/><button className="secondary" onClick={()=>setPasteOpen(v=>!v)} aria-expanded={pasteOpen}>Paste JSON</button><button className="primary" onClick={()=>input.current?.click()}>Import reports</button></div></header>
    {pasteOpen&&<section className="paste-panel"><label htmlFor="paste">Paste report.json or n8n output array</label><textarea id="paste" value={paste} onChange={e=>setPaste(e.target.value)} placeholder="Paste benchmark JSON here" rows={6}/><div className="actions"><button className="secondary" onClick={()=>{setPasteOpen(false);setPaste("")}}>Cancel</button><button className="primary" disabled={!paste.trim()} onClick={importPaste}>Import JSON</button></div></section>}
    {error&&<div role="alert" className="message error">{error}</div>}
    {notice&&<div role="status" className="message notice">{notice}</div>}
-   <RemotePanel onReports={(incoming,id)=>{if(!incoming.length)return;try{replaceReports(mergeReports(reportsRef.current,incoming));setShowExample(false);if(id)setSelected(id)}catch(e){setError(e instanceof Error?e.message:"Could not merge synchronized reports")}}}/>
+   <ExecutionPanel onReports={(incoming,id)=>{if(!incoming.length)return;try{replaceReports(mergeReports(reportsRef.current,incoming));setShowExample(false);if(id)setSelected(id)}catch(e){setError(e instanceof Error?e.message:"Could not merge synchronized reports")}}}/>
    {active?<><section id="overview" className="overview">
     <div className="runline"><div className="run-meta"><Status status={active.fixture_only?"unsupported":"neutral"}>{example?"EXAMPLE · SYNTHETIC":active.fixture_only?"FIXTURE · SIMULATED":"LIVE · SYNTHETIC PROBES"}</Status><Status status={active.execution_status==="completed"?"pass":"mixed"}>{label(active.execution_status)}</Status><span className="muted small">{example?"Example data — not your run":date(active)}</span></div>{reports.length>0&&<label className="select-label">Selected run <select aria-label="Selected run" value={active.run_id} onChange={e=>{setSelected(e.target.value);setCompareId("")}}>{reports.map(r=><option key={r.run_id} value={r.run_id}>{r.run_id}</option>)}</select></label>}</div>
     {active.fixture_only&&<div className="fixture-banner"><strong>Fixture demonstration</strong><span> Simulated outcomes validate orchestration. No actual provider calls, latency measurements or cost evidence.</span></div>}
@@ -97,7 +101,7 @@ function Dashboard(){
     <details><summary>Run provenance and contract</summary><dl className="facts"><dt>Run ID</dt><dd>{active.run_id}</dd><dt>Commit</dt><dd>{active.source.commit} {active.source.dirty?"(dirty)":"(clean)"}</dd><dt>Runner hash</dt><dd>{active.runner_sha256}</dd><dt>Probe version</dt><dd>{active.contract.probe_version}</dd><dt>Repetitions</dt><dd>{active.contract.repetitions}</dd><dt>Timeout / output limit</dt><dd>{active.contract.timeout_seconds}s / {active.contract.max_output_tokens} tokens</dd></dl></details>
    </Panel>
    </>:<section className="panel empty"><h2>No imported reports</h2><p>Import a report file or paste the n8n output. You can also view an authored synthetic example.</p><button className="secondary" onClick={()=>setShowExample(true)}>Show synthetic example</button></section>}
-   <Panel id="history" title="Run history & comparison" sub="Automatically synchronized public fixtures and session-only private imports. Example data is excluded.">
+   <Panel id="history" title="Run history & comparison" sub={privateLocal?"Persistent benchmark history from your local results directory. Example data is excluded.":"Automatically synchronized public fixtures and session-only private imports. Example data is excluded."}>
     <div className="history-tools"><label className="select-label">Mode <select aria-label="History mode" value={modeFilter} onChange={e=>setModeFilter(e.target.value)}><option value="all">All modes</option><option value="fixture">Fixture</option><option value="live">Live</option></select></label><button className="secondary" disabled={!reports.length} onClick={clear}>Clear history</button></div>
     {history.length?<div className="table-scroll"><table><thead><tr><th>Run</th><th>Mode</th><th>Eligible success</th><th>Decision</th></tr></thead><tbody>{history.map(r=><tr key={r.run_id} className={r.run_id===active?.run_id?"selected":""}><th scope="row"><button className="text-button" onClick={()=>{setSelected(r.run_id);setCompareId("")}}>{r.run_id}</button><small className="muted">{date(r)}</small></th><td>{r.mode}</td><td>{pct(eligibleRate(r))}</td><td>{displayDecision(r)}</td></tr>)}</tbody></table></div>:<p className="muted">No imported reports in this view.</p>}
     {trend.length>=2&&<div className="trend"><h3>Compatible-run success trend</h3><p className="muted small">Only identical workload and runner contracts; fixture and live never mix.</p><div className="chart" aria-label="Historical eligible success rate"><ResponsiveContainer width="100%" height="100%"><LineChart data={trend}><XAxis dataKey="name" hide/><YAxis domain={[0,100]} unit="%" tick={{fill:"#a8b5c7",fontSize:11}}/><Tooltip contentStyle={{background:"#172231",border:"1px solid #344256",color:"#eef4ff"}}/><Line dataKey="success" name="Eligible success %" stroke="#37c69b" strokeWidth={2} isAnimationActive={false} connectNulls={false}/></LineChart></ResponsiveContainer></div></div>}

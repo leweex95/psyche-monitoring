@@ -1,0 +1,38 @@
+import {test,expect} from "@playwright/test";
+import {fixture} from "../fixture";
+test("private local live UI requires authorization and reads actual run progress contract",async({page},info)=>{
+ let body:unknown=null;let started=false;let reads=0;
+ const runId="n8n-local-123456abcdef-1760000002000";
+ const report=fixture(runId);
+ const live={...report,mode:"live",fixture_only:false,contract:{...report.contract,mode:"live"}};
+ await page.route("https://api.github.com/**",()=>{throw Error("Local operator must not contact GitHub")});
+ await page.route("http://127.0.0.1:8765/**",async route=>{
+  const request=route.request(),url=new URL(request.url());
+  if(url.pathname.startsWith("/api/")){
+   if(url.pathname==="/api/session"){await route.fulfill({json:{token:"synthetic-session-token-12345678901234567890"}});return}
+   expect(request.headers().authorization).toBe("Bearer synthetic-session-token-12345678901234567890");
+   if(url.pathname==="/api/reports"){await route.fulfill({json:started&&reads>=2?[live]:[]});return}
+   if(url.pathname==="/api/state"){
+    if(started)reads++;
+    await route.fulfill({json:{live_enabled:true,current:started?{run_id:runId,mode:"live",status:reads>=2?"completed":"running",planned:18,finished:reads>=2?18:6,counts:{passed:reads>=2?12:6,failed:reads>=2?3:0,unsupported:reads>=2?3:0},error:null}:null}});return;
+   }
+   if(url.pathname==="/api/run"){
+    body=request.postDataJSON();started=true;
+    await route.fulfill({status:202,json:{run_id:runId,mode:"live",status:"running",planned:18,error:null}});return;
+   }
+   await route.fulfill({status:404});return;
+  }
+  const response=await route.fetch({url:"http://127.0.0.1:4173"+url.pathname});await route.fulfill({response});
+ });
+ await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
+ await expect(page.getByRole("heading",{name:"Private experiment execution"})).toBeVisible();
+ await expect(page.getByText("Live execution enabled on this host")).toBeVisible();
+ await page.getByLabel("Local execution mode").selectOption("live");
+ await expect(page.getByRole("button",{name:"Run authorized live benchmark"})).toBeDisabled();
+ await page.getByLabel("I authorize this bounded live provider run").check();
+ await page.getByRole("button",{name:"Run authorized live benchmark"}).click();
+ expect(body).toEqual({mode:"live",authorized:true,profiles:["deepseek-flash","deepseek-pro"],openai_model:"",repetitions:3,max_output_tokens:128});
+ await expect(page.getByText("18 / 18 probe records finalized")).toBeVisible({timeout:15000});
+ await expect(page.getByLabel("Selected run")).toHaveValue(runId);
+ await page.screenshot({path:info.outputPath("private-operator.png"),fullPage:true});
+});

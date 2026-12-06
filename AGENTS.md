@@ -6,3 +6,5 @@
 - Authenticated remote execution is limited to the fixed main fixture workflow. Never persist tokens; only send the operator token to api.github.com. Public history is fixture-only. Live remote execution is out of scope until a private execution boundary, explicit live authorization and server-side budgets exist.
 - Use feature branches and PRs. Run npm test, npm run build and npm run test:browser before merging. Browser tests cover import, comparison and responsive layout.
 - Pages deployment is from master only. Keep the Vite repository base path.
+
+- The local operator UI is enabled only on the exact loopback origin http://127.0.0.1:8765. No public API calls in local mode. Same-origin session capability is memory only; never send it to GitHub. Live control requires host and per-run opt-in and server-side plan bounds.
