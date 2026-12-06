@@ -1,0 +1,10 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {parseReport,parseImport,eligibleRate,mergeReports,compatible,displayDecision} from "../src/report.ts";
+import {fixture} from "./fixture.ts";
+test("fixture matches expected 18-probe contract",()=>{const r=parseReport(fixture());assert.equal(r.planned_probes,18);assert.equal(r.workflow_transport?.errors,0);assert.equal(eligibleRate(r),.8);assert.equal(displayDecision(r),"Fixture demonstration");assert.equal(r.groups[0].latency_p95_ms,null)});
+test("n8n array and report file import",()=>{assert.equal(parseImport(JSON.stringify([fixture()])).length,1);assert.equal(parseImport(JSON.stringify(fixture())).length,1)});
+test("invalid inputs rejected without partial import",()=>{for(const r of [{...fixture(),schema_version:2},{...fixture(),planned_probes:17},{...fixture(),logical_calls_observed:1},{...fixture(),mode:"live"},{...fixture(),groups:[]}])assert.throws(()=>parseReport(r));assert.throws(()=>parseImport("not json"))});
+test("private arbitrary properties discarded",()=>{const r=parseReport({...fixture(),api_key:"DO NOT RETAIN",conversation:"private"});assert(!JSON.stringify(r).includes("DO NOT RETAIN"));assert(!JSON.stringify(r).includes("private"))});
+test("deduplicate and reject collisions",()=>{const r=parseReport(fixture());assert.equal(mergeReports([r],[r]).length,1);assert.throws(()=>mergeReports([r],[{...r,decision:"pass"}]));assert.equal(mergeReports([r],[parseReport(fixture("n8n-example-1760000001000"))]).length,2)});
+test("baseline comparability requires matching mode, runner and group contract",()=>{const r=parseReport(fixture());assert(compatible(r,{...r,run_id:"different"}));assert(!compatible(r,{...r,runner_sha256:"other"}));assert(!compatible(r,{...r,contract:{...r.contract,repetitions:4}}))});

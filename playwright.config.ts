@@ -1,0 +1,2 @@
+import {defineConfig} from "@playwright/test";
+export default defineConfig({testDir:"./tests/browser",use:{baseURL:"http://127.0.0.1:4173/psyche-monitoring/",browserName:"chromium",screenshot:"only-on-failure",trace:"retain-on-failure"},webServer:{command:"npm run preview -- --host 127.0.0.1 --port 4173 --strictPort",url:"http://127.0.0.1:4173/psyche-monitoring/",reuseExistingServer:!process.env.CI},reporter:[["list"],["html",{open:"never"}]]});
