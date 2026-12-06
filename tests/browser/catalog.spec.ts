@@ -25,3 +25,33 @@ test("workflow catalog distinguishes latest trigger from mismatched output and i
  await expect(page.locator(".output-json")).toContainText("dataset_sha256");
  await page.screenshot({path:info.outputPath("workflow-catalog-safety.png"),fullPage:true});
 });
+
+test("hosted safety tracks actual node events across workflow selection",async({page},info)=>{
+ let requestId="",dispatched=false,polls=0;
+ const runId="n8n-safety-gh-7755-1-1760000002000";
+ await page.route("https://api.github.com/repos/leweex95/psyche/**",async route=>{
+  const req=route.request(),url=req.url();
+  const headers={"access-control-allow-origin":"*","access-control-allow-methods":"GET, POST, OPTIONS","access-control-allow-headers":"authorization, content-type, x-github-api-version, accept"};
+  if(req.method()==="OPTIONS"){await route.fulfill({status:204,headers});return}
+  if(url.endsWith("/monitoring-safety.yml/dispatches")){requestId=req.postDataJSON().inputs.request_id;dispatched=true;await route.fulfill({headers,json:{workflow_run_id:7755}});return}
+  if(url.endsWith("/actions/runs/7755")){polls++;await route.fulfill({headers,json:{id:7755,run_attempt:1,display_title:"Safety degraded evaluation "+requestId,status:"in_progress",conclusion:null}});return}
+  if(url.includes("/jobs?")){await route.fulfill({headers,json:{jobs:[{id:5,name:"execute_public",status:"in_progress",conclusion:null,steps:[]}]}});return}
+  if(url.includes("monitoring-safety-progress")){
+   const now=Date.now();
+   await route.fulfill({headers,json:{schema_version:1,run_id:runId,source:"n8n_event_bus",available:true,execution_id:"1",state:"running",observed_ms:now,last_event_ms:now,nodes:[{id:"start",name:"Manual Safety Evaluation",type:"webhook",status:"finished",started_ms:now-1000,finished_ms:now-900},{id:"eval",name:"Evaluate Production Safety Routing",type:"executeCommand",status:"running",started_ms:now-800,finished_ms:null}],edges:[{from:"start",to:"eval",output:0}],probes:SAFETY_MODES.map((probe,index)=>({index,profile:"safety-degraded",probe,repetition:1,status:index===0?"passed":index===1?"running":"unobserved"}))}});return}
+  if(url.includes("/runs?")){await route.fulfill({headers,json:{workflow_runs:dispatched&&url.includes("monitoring-safety.yml")?[{id:7755,run_attempt:1,display_title:"Safety degraded evaluation "+requestId,status:"in_progress",conclusion:null,created_at:"2026-01-01T10:00:00Z",event:"workflow_dispatch",head_branch:"main"}]:[]}});return}
+  await route.fulfill({status:404,headers});
+ });
+ await page.goto("./");
+ await page.getByRole("button",{name:"Select Safety degraded-mode workflow"}).click();
+ await page.locator("#safety-token").fill("fake-test-token");
+ await page.getByLabel("Publish the actual aggregate safety evaluation output publicly.").check();
+ await page.getByRole("button",{name:"Run safety workflow",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Evaluate Production Safety Routing · Running"})).toBeVisible();
+ await page.getByRole("button",{name:"Select Provider reliability workflow"}).click();
+ await page.getByRole("button",{name:"Select Safety degraded-mode workflow"}).click();
+ await expect(page.getByRole("button",{name:"Evaluate Production Safety Routing · Running"})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Run safety workflow",exact:true})).toBeDisabled();
+ expect(polls).toBeGreaterThan(0);
+ await page.screenshot({path:info.outputPath("safety-native-progress.png"),fullPage:true});
+});

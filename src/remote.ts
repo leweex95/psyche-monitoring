@@ -100,3 +100,13 @@ export async function findSafetyRun(token:string,requestId:string,send:Request=f
  if(!Array.isArray(x.workflow_runs))throw Error("Invalid safety run list");
  return x.workflow_runs.map(parseRun).find(r=>r.display_title==="Safety degraded evaluation "+requestId)??null;
 }
+
+export async function fetchSafetyTrace(token:string,run:RemoteRun,send:Request=fetch):Promise<Trace|null>{
+ const res=await request("/contents/progress.json?ref=monitoring-safety-progress",token,{headers:{Accept:"application/vnd.github.raw+json"}},send);
+ if(res.status===404)return null;
+ const raw=await checked(res).text();if(raw.length>64000)throw Error("Safety progress exceeds size limit");
+ const value=JSON.parse(raw) as {run_id?:string};
+ const prefix="n8n-safety-gh-"+validId(run.id)+"-"+validId(run.run_attempt)+"-";
+ if(typeof value?.run_id!=="string"||!value.run_id.startsWith(prefix)||!/^n8n-safety-gh-\d+-\d+-\d{13}$/.test(value.run_id))return null;
+ return parseTrace(value,value.run_id,6);
+}

@@ -31,6 +31,8 @@ function Dashboard(){
  const [compareId,setCompareId]=useState("");
  const [modeFilter,setModeFilter]=useState("all");
  const [workflow,setWorkflow]=useState<WorkflowId>("provider-reliability");
+ const [safetyVisited,setSafetyVisited]=useState(false);
+ function chooseWorkflow(id:WorkflowId){if(id==="safety-degraded")setSafetyVisited(true);setWorkflow(id)}
  const [observations,setObservations]=useState<WorkflowObservation[]>(WORKFLOWS.map(w=>emptyObservation(w.id)));
  const [catalogToken,setCatalogToken]=useState("");
  const [catalogLoading,setCatalogLoading]=useState(false);
@@ -78,20 +80,20 @@ function Dashboard(){
   <aside className="sidebar">
    <div className="brand"><div className="brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30"><path d="M4 17h6l4-9 5 17 4-8h5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div><div><strong>PSYCHE</strong><span>MONITORING</span></div></div>
    <div className="nav-label">WORKSPACE</div>
-   <nav aria-label="Dashboard navigation"><a href="#workflows">Workflows</a>{WORKFLOWS.map(w=><button key={w.id} className={"nav-workflow "+(workflow===w.id?"nav-current":"")} onClick={()=>setWorkflow(w.id)}>{w.name}</button>)}{workflow==="provider-reliability"&&<><a href="#providers">Provider capabilities</a><a href="#performance">Performance</a><a href="#history">Run history</a><a href="#evidence">Evidence & gates</a></>}</nav>
-   <div className="nav-label">EXECUTION</div><nav aria-label="Execution navigation"><a href="#execution">Launch experiment</a></nav>
+   <nav aria-label="Dashboard navigation"><a href="#workflows">Workflows</a>{WORKFLOWS.map(w=><button key={w.id} className={"nav-workflow "+(workflow===w.id?"nav-current":"")} onClick={()=>chooseWorkflow(w.id)}>{w.name}</button>)}{workflow==="provider-reliability"&&<><a href="#providers">Provider capabilities</a><a href="#performance">Performance</a><a href="#history">Run history</a><a href="#evidence">Evidence & gates</a></>}</nav>
+   <div className="nav-label">EXECUTION</div><nav aria-label="Execution navigation"><a href={workflow==="safety-degraded"?"#safety-execution":"#execution"}>Launch experiment</a></nav>
    <div className="side-foot"><span className="privacy-dot"/> {privateLocal?"Private local operator":"Connected fixture viewer"} <p>{privateLocal?<>Loopback only.<br/>Local reports remain on this machine.</>:<>Private imports stay in memory.<br/>Only approved synthetic history is public.</>}</p><a href="https://github.com/leweex95/psyche-monitoring" target="_blank" rel="noreferrer">Source repository ↗</a></div>
   </aside>
   <main>
    <header className="top"><div><div className="eyebrow top-kicker">ENGINEERING / OBSERVABILITY</div><h1>Workflow monitoring</h1><p className="muted">Actual n8n triggers, execution state and validated outputs.</p></div><div className="actions" hidden={workflow!=="provider-reliability"}><input ref={input} type="file" accept=".json,application/json" multiple hidden onChange={e=>void loadFiles(e.target.files)}/><button className="secondary" onClick={()=>setPasteOpen(v=>!v)} aria-expanded={pasteOpen}>Paste JSON</button><button className="primary" onClick={()=>input.current?.click()}>Import reports</button></div></header>
-   <div id="workflows"><WorkflowCatalog observations={observations} selected={workflow} onSelect={setWorkflow} onRefresh={()=>refreshRef.current()} last={catalogLast} local={privateLocal} loading={catalogLoading}/></div>
+   <div id="workflows"><WorkflowCatalog observations={observations} selected={workflow} onSelect={chooseWorkflow} onRefresh={()=>refreshRef.current()} last={catalogLast} local={privateLocal} authenticated={!!catalogToken} loading={catalogLoading}/></div>
    <div className="selected-workflow-heading"><div className="eyebrow">SELECTED WORKFLOW</div><h2>{WORKFLOWS.find(w=>w.id===workflow)?.name}</h2></div>
    <LatestExecution observation={observation}/>
    <div hidden={workflow!=="provider-reliability"}>
    {pasteOpen&&<section className="paste-panel"><label htmlFor="paste">Paste report.json or n8n output array</label><textarea id="paste" value={paste} onChange={e=>setPaste(e.target.value)} placeholder="Paste benchmark JSON here" rows={6}/><div className="actions"><button className="secondary" onClick={()=>{setPasteOpen(false);setPaste("")}}>Cancel</button><button className="primary" disabled={!paste.trim()} onClick={importPaste}>Import JSON</button></div></section>}
    {error&&<div role="alert" className="message error">{error}</div>}
    {notice&&<div role="status" className="message notice">{notice}</div>}
-   <ExecutionPanel onReports={(incoming,id)=>{if(!incoming.length)return;try{replaceReports(mergeReports(reportsRef.current,incoming));if(id){setSelected(id);refreshRef.current()}}catch(e){setError(e instanceof Error?e.message:"Could not merge synchronized reports")}}}/>
+   <ExecutionPanel onToken={setCatalogToken} onRefresh={()=>refreshRef.current()} onReports={(incoming,id)=>{if(!incoming.length)return;try{replaceReports(mergeReports(reportsRef.current,incoming));if(id){setSelected(id);refreshRef.current()}}catch(e){setError(e instanceof Error?e.message:"Could not merge synchronized reports")}}}/>
    {active?<><section id="overview" className="overview">
     <div className="runline"><div className="run-meta"><Status status={active.fixture_only?"unsupported":"neutral"}>{active.fixture_only?"ACTUAL FIXTURE · SIMULATED PROVIDER":"LIVE · CONTROLLED PROBES"}</Status><Status status={active.execution_status==="completed"?"pass":"mixed"}>{label(active.execution_status)}</Status><span className="muted small">{date(active)}</span></div>{reports.length>0&&<label className="select-label">Selected run <select aria-label="Selected run" value={active.run_id} onChange={e=>{setSelected(e.target.value);setCompareId("")}}>{reports.map(r=><option key={r.run_id} value={r.run_id}>{r.run_id}</option>)}</select></label>}</div>
     {active.fixture_only&&<div className="fixture-banner"><strong>Recorded fixture execution</strong><span> The run is real; provider outcomes are controlled simulations. No live provider calls or measured provider latency.</span></div>}
@@ -132,7 +134,7 @@ function Dashboard(){
     {active&&reports.length>0&&<div className="compare"><label className="select-label">Compare with compatible run <select aria-label="Comparison baseline" value={compareId} onChange={e=>setCompareId(e.target.value)}><option value="">Select baseline</option>{peers.map(r=><option key={r.run_id} value={r.run_id}>{r.run_id}</option>)}</select></label>{!peers.length&&<p className="muted small">Import another report with the same mode, contract, group configuration and runner hash.</p>}{baseline&&<div className="table-scroll"><table aria-label="Historical comparison"><thead><tr><th>Profile / probe</th><th>Selected success</th><th>Baseline success</th><th>Change (pp)</th></tr></thead><tbody>{active.groups.map(g=>{const b=baseline.groups.find(x=>x.profile_id===g.profile_id&&x.probe===g.probe);const delta=g.success_rate===null||b?.success_rate==null?null:(g.success_rate-b.success_rate)*100;return <tr key={g.profile_id+"/"+g.probe}><th scope="row">{g.profile_id}<small className="muted">{probeName(g.probe)}</small></th><td>{pct(g.success_rate)}</td><td>{pct(b?.success_rate??null)}</td><td>{delta===null?"—":(delta>0?"+":"")+delta.toFixed(1)}</td></tr>})}</tbody></table></div>}</div>}
    </Panel>
    </div>
-   {workflow==="safety-degraded"&&<SafetyPanel local={privateLocal} observation={observation} onRefresh={()=>refreshRef.current()} onToken={setCatalogToken}/>}
+   {safetyVisited&&<div hidden={workflow!=="safety-degraded"}><SafetyPanel local={privateLocal} observation={observations.find(o=>o.id==="safety-degraded")??emptyObservation("safety-degraded")} onRefresh={()=>refreshRef.current()} onToken={setCatalogToken}/></div>}
    <footer>PSYCHE MONITORING · Actual execution evidence · Not clinical validation.</footer>
   </main>
  </div>

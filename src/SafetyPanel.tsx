@@ -1,8 +1,9 @@
 import {useEffect,useRef,useState} from "react";
 import {connectLocal,localState,launchLocal,type LocalRun} from "./local";
-import {dispatchSafety,findSafetyRun,getRun,getJobs,runUrl,type RemoteRun,type RemoteJob} from "./remote";
+import {dispatchSafety,findSafetyRun,getRun,getJobs,fetchSafetyTrace,runUrl,type RemoteRun,type RemoteJob} from "./remote";
 import {WorkflowTrace} from "./WorkflowTrace";
 import type {SafetyReport} from "./safety";
+import type {Trace} from "./telemetry";
 import type {WorkflowObservation} from "./catalog";
 import {isSafety} from "./catalog";
 const pretty=(v:string)=>v.replaceAll("_"," ");
@@ -26,10 +27,14 @@ export function SafetyPanel({local,observation,onRefresh,onToken}:{local:boolean
  const [remote,setRemote]=useState<RemoteRun|null>(null);
  const [jobs,setJobs]=useState<RemoteJob[]>([]);
  const [tracking,setTracking]=useState(false);
+ const [trace,setTrace]=useState<Trace|null>(null);
+ const [traceError,setTraceError]=useState("");
+ const [clock,setClock]=useState(Date.now());
  const id=useRef<number|null>(null);
  const refresh=useRef(onRefresh);refresh.current=onRefresh;
  const lastTerminal=useRef("");
  const localActive=current?.mode==="safety"?current:null;
+ useEffect(()=>{if(!tracking)return;const id=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(id)},[tracking]);
  useEffect(()=>{
   if(!local)return;
   let stopped=false;let timer:ReturnType<typeof setTimeout>;let t="";
@@ -47,7 +52,9 @@ export function SafetyPanel({local,observation,onRefresh,onToken}:{local:boolean
    const next=id.current===null?await findSafetyRun(token,correlation):await getRun(token,id.current);
    if(stopped)return;
    if(next){if(next.display_title!=="Safety degraded evaluation "+correlation)throw Error("Safety run correlation mismatch");id.current=next.id;setRemote(next);
-    const j=await getJobs(token,next.id);if(stopped)return;setJobs(j);setError("");refresh.current();
+    const j=await getJobs(token,next.id);if(stopped)return;setJobs(j);setError("");
+    try{const observed=await fetchSafetyTrace(token,next);if(stopped)return;if(observed){setTrace(observed);setTraceError("");setClock(Date.now())}else{setTrace(previous=>previous?.run_id.startsWith("n8n-safety-gh-"+next.id+"-"+next.run_attempt+"-")?previous:null);setTraceError("Waiting for matching native safety telemetry.")}}catch(e){if(stopped)return;setTraceError(e instanceof Error?e.message:"Native safety progress unavailable")}
+    refresh.current();
     if(next.status==="completed"){setTracking(false);return}
    }else if(++missing>=20){setTracking(false);setError("No matching dispatch found. Inspect GitHub before retrying.");return}
   }catch(e){if(stopped)return;setError(e instanceof Error?e.message:"Unable to check safety run");setTracking(false);return}
@@ -58,24 +65,24 @@ export function SafetyPanel({local,observation,onRefresh,onToken}:{local:boolean
   if(busy||!token||(!local&&!approved)||tracking||correlation||current?.status==="running")return;
   setBusy(true);setError("");setApproved(false);
   try{if(local){const run=await launchLocal(token,{mode:"safety"});setCurrent(run);refresh.current()}
-   else{const request=crypto.randomUUID();id.current=null;setCorrelation(request);onToken(token);try{id.current=await dispatchSafety(token,request)}finally{setTracking(true)}refresh.current()}
+   else{const request=crypto.randomUUID();id.current=null;setCorrelation(request);setTrace(null);setTraceError("");onToken(token);try{id.current=await dispatchSafety(token,request)}finally{setTracking(true)}refresh.current()}
   }catch(e){setError((e instanceof Error?e.message:"Dispatch failed")+". Check execution state before retrying.")}
   finally{setBusy(false)}
  }
  const output=observation.output&&isSafety(observation.output)?observation.output:null;
  return <>
-  <section className="panel remote-panel" id="execution"><div className="panel-heading"><h2>Safety degraded-mode execution</h2><p>Six controlled fault modes across the frozen 18-case dataset. Real safety-routing assertions, zero paid provider calls.</p></div><div className="remote-grid"><div className="remote-fields">
+  <section className="panel remote-panel" id="safety-execution"><div className="panel-heading"><h2>Safety degraded-mode execution</h2><p>Six controlled fault modes across the frozen 18-case dataset. Real safety-routing assertions, zero paid provider calls.</p></div><div className="remote-grid"><div className="remote-fields">
   <div className="remote-heading"><span className="eyebrow">{local?"Private local execution":"Hosted Windows n8n"}</span><strong>Offline controlled fault evaluation</strong></div>
-  {!local&&<><label htmlFor="safety-token">Fine-grained GitHub token (Actions: read/write; Contents: read)</label><input id="safety-token" type="password" autoComplete="off" value={token} disabled={busy||tracking} onChange={e=>{setToken(e.target.value.trim());onToken(e.target.value.trim())}}/><label className="approval"><input type="checkbox" checked={approved} disabled={busy||tracking} onChange={e=>setApproved(e.target.checked)}/> Publish the actual aggregate safety evaluation output publicly.</label></>}
-  <div className="actions"><button className="primary" disabled={busy||!token||(local?!connected||current?.status==="running":!approved||tracking||!!correlation)} onClick={()=>void launch()}>{local?"Run local safety workflow":"Run safety workflow"}</button>{!local&&<button className="secondary" disabled={busy||tracking} onClick={()=>{setToken("");onToken("");setApproved(false)}}>Forget token</button>}{!local&&correlation&&!tracking&&<button className="secondary" onClick={()=>{setCorrelation("");setRemote(null);setJobs([]);id.current=null}}>Clear tracked request</button>}</div>
+  {!local&&<><label htmlFor="safety-token">Fine-grained GitHub token (Actions: read/write; Contents: read)</label><input id="safety-token" type="password" autoComplete="off" value={token} disabled={busy||tracking} onChange={e=>setToken(e.target.value.trim())}/><label className="approval"><input type="checkbox" checked={approved} disabled={busy||tracking} onChange={e=>setApproved(e.target.checked)}/> Publish the actual aggregate safety evaluation output publicly.</label></>}
+  <div className="actions"><button className="primary" disabled={busy||!token||(local?!connected||current?.status==="running":!approved||tracking||!!correlation)} onClick={()=>void launch()}>{local?"Run local safety workflow":"Run safety workflow"}</button>{!local&&<button className="secondary" disabled={busy||tracking} onClick={()=>{setToken("");onToken("");setApproved(false)}}>Forget token</button>}{!local&&correlation&&!tracking&&<button className="secondary" onClick={()=>{setCorrelation("");setRemote(null);setJobs([]);setTrace(null);setTraceError("");id.current=null}}>Clear tracked request</button>}</div>
   {!local&&<a className="text-button small" href="https://github.com/leweex95/psyche/actions/workflows/monitoring-safety.yml" target="_blank" rel="noreferrer">Open workflow on GitHub ↗</a>}
   </div><div className="remote-progress"><div className="remote-heading"><span className="eyebrow">Execution status</span><strong>{local?localActive?.status??"No active safety experiment":remote?remote.status==="completed"?remote.conclusion??"completed":pretty(remote.status):correlation?"Awaiting dispatch":"No tracked request"}</strong></div>
   {local&&<p className="small">{connected?"Connected · polling every 2 s":"Disconnected / reconnecting"}</p>}{localActive&&<p>{localActive.finished} / {localActive.planned} fault modes finalized</p>}{remote&&<a className="text-button small" href={runUrl(remote.id)} target="_blank" rel="noreferrer">Actual GitHub run ↗</a>}
   {jobs.map(j=><div className="job" key={j.id}><div className="job-title"><strong>{j.name}</strong><span>{j.conclusion??j.status}</span></div>{j.steps.map((s,i)=><div className="job-step" key={i}><span>{s.name}</span><small>{s.conclusion??s.status}</small></div>)}</div>)}
   {error&&<p className="message error" role="alert">{error}</p>}
-  <small className="muted">{local?"Native node events and durable fault records.":"Hosted job/step progress; validated aggregate output is synchronized upon publication."}</small>
+  <small className="muted">{local?"Native node events and durable fault records.":"Hosted native lifecycle metadata updates approximately every 10 seconds; validated aggregate output is synchronized upon publication."}</small>
   </div></div>
-  {local&&<WorkflowTrace key={localActive?.run_id??"idle"} trace={localActive?.telemetry??null} stale={!connected} active={localActive?.status==="running"}/>}
+  {local?<WorkflowTrace key={localActive?.run_id??"idle"} trace={localActive?.telemetry??null} stale={!connected} active={localActive?.status==="running"}/>:correlation&&<><WorkflowTrace key={trace?.run_id??correlation} trace={trace} stale={!!trace&&(!!traceError||remote?.status==="completed"&&trace.state==="running"||remote?.status!=="completed"&&(!tracking||clock-trace.observed_ms>35000))} active={tracking&&remote?.status!=="completed"&&trace?.state==="running"}/>{traceError&&<p role="status" className="muted small">{traceError}</p>}</>}
   </section>
   {output?<SafetyOutput key={output.run_id} report={output}/>:<section className="panel empty"><h2>No safety evaluation output</h2><p>Only completed, matching workflow outputs are displayed.</p></section>}
  </>;

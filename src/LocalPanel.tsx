@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {connectLocal,localState,localHistory,launchLocal,LIVE_PROFILES,type LocalPlan,type LiveProfile,type LocalRun} from "./local";
 import type {Report} from "./report";
 import {WorkflowTrace} from "./WorkflowTrace";
-type Props={onReports:(reports:Report[],select?:string)=>void};
+type Props={onReports:(reports:Report[],select?:string)=>void;onToken?:(token:string)=>void;onRefresh?:()=>void};
 export function LocalPanel({onReports}:Props){
  const [token,setToken]=useState("");
  const [enabled,setEnabled]=useState(false);
