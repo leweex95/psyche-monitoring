@@ -3,6 +3,7 @@ import {createRoot} from "react-dom/client";
 import {BarChart,Bar,XAxis,YAxis,Tooltip,ResponsiveContainer,Legend} from "recharts";
 import {parseReport,parseImport,mergeReports,eligibleRate,displayDecision,compatible,runTime,type Report,type Group} from "./report";
 import {fixture} from "./example";
+import {OperatorPanel,useOperator} from "./operator";
 import "./style.css";
 
 const demo=parseReport(fixture());
@@ -17,7 +18,9 @@ function Metric({name,value,detail}:{name:string;value:string;detail:string}){re
 function Status({status,children}:{status:string;children:React.ReactNode}){return <span className={"status "+status}>{children}</span>}
 function Panel({id,title,sub,children}:{id?:string;title:string;sub?:string;children:React.ReactNode}){return <section className="panel" id={id}><div className="panel-heading"><h2>{title}</h2>{sub&&<p>{sub}</p>}</div>{children}</section>}
 function Dashboard(){
- const [reports,setReports]=useState<Report[]>([]);
+ const [imported,setImported]=useState<Report[]>([]);
+ const [localReports,setLocalReports]=useState<Report[]>([]);
+ const reports=[...localReports,...imported.filter(r=>!localReports.some(l=>l.run_id===r.run_id))].sort((a,b)=>runTime(b)-runTime(a));
  const [selected,setSelected]=useState("");
  const [compareId,setCompareId]=useState("");
  const [modeFilter,setModeFilter]=useState("all");
@@ -27,21 +30,22 @@ function Dashboard(){
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
  const input=useRef<HTMLInputElement>(null);
+ const operator=useOperator((rows,completedRun)=>{setLocalReports(rows);if(rows.length)setShowExample(false);if(completedRun){setSelected(completedRun);setCompareId("");}});
  const active=reports.find(r=>r.run_id===selected)??reports[0]??(showExample?demo:null);
  const example=reports.length===0&&active!==null;
  const peers=active?reports.filter(r=>r.run_id!==active.run_id&&compatible(active,r)):[];
  const baseline=peers.find(r=>r.run_id===compareId);
  const history=reports.filter(r=>modeFilter==="all"||r.mode===modeFilter);
  const add=(incoming:Report[])=>{
-   const merged=mergeReports(reports,incoming);
-   setReports(merged);setSelected(incoming[0].run_id);setCompareId("");setShowExample(false);setError("");setNotice("Imported "+incoming.length+" report"+(incoming.length===1?"":"s")+". Data stays in this browser session.");setPasteOpen(false);setPaste("");
+   mergeReports(reports,incoming);
+   setImported(mergeReports(imported,incoming));setSelected(incoming[0].run_id);setCompareId("");setShowExample(false);setError("");setNotice("Imported "+incoming.length+" report"+(incoming.length===1?"":"s")+". Data stays in this browser session.");setPasteOpen(false);setPaste("");
  };
  const loadFiles=async(files:FileList|null)=>{
    if(!files?.length)return;
    try{if(files.length>100)throw Error("Select at most 100 files");const list:Report[]=[];for(const f of Array.from(files)){if(f.size>2_000_000)throw Error("Report exceeds 2 MB limit");list.push(...parseImport(await f.text()))}add(list)}catch(e){setError(e instanceof Error?e.message:"Import failed");setNotice("")}finally{if(input.current)input.current.value=""}
  };
  const importPaste=()=>{try{add(parseImport(paste))}catch(e){setError(e instanceof Error?e.message:"Import failed");setNotice("")}};
- const clear=()=>{setReports([]);setSelected("");setCompareId("");setShowExample(false);setNotice("Imported history cleared.");setError("")};
+ const clear=()=>{setImported([]);setSelected("");setCompareId("");setShowExample(false);setNotice("Imported history cleared.");setError("")};
  const profiles=active?[...new Set(active.groups.map(g=>g.profile_id))]:[];
  const probes=active?[...new Set(active.groups.map(g=>g.probe))]:[];
  const charts=active?.groups.map(g=>({name:g.profile_id+" / "+probeName(g.probe),p50:g.latency_p50_ms,p95:g.latency_p95_ms}))??[];
@@ -51,11 +55,12 @@ function Dashboard(){
    <div className="brand"><div className="brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30"><path d="M4 17h6l4-9 5 17 4-8h5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div><div><strong>PSYCHE</strong><span>MONITORING</span></div></div>
    <div className="nav-label">WORKSPACE</div>
    <nav aria-label="Dashboard navigation"><a href="#overview">Overview</a><a href="#providers">Provider capabilities</a><a href="#performance">Performance</a><a href="#history">Run history</a><a href="#evidence">Evidence & gates</a></nav>
-   <div className="nav-label">EXECUTION</div><div className="side-disabled">Remote experiment controls <small>Not connected</small></div>
-   <div className="side-foot"><span className="privacy-dot"/> Local report viewer <p>Browser memory only.<br/>No report uploads.</p><a href="https://github.com/leweex95/psyche-monitoring" target="_blank" rel="noreferrer">Source repository ↗</a></div>
+   <div className="nav-label">EXECUTION</div><nav><a href="#execution">Experiment controls</a></nav><div className="side-disabled">{operator.connected?"Local operator connected":"Public / disconnected"} <small>{operator.connected?"Fixture mode only":"No execution access"}</small></div>
+   <div className="side-foot"><span className="privacy-dot"/> {operator.connected?"Local operator":"Local report viewer"} <p>{operator.connected?"Results stay on your PC.":"Browser memory only."}<br/>No report uploads.</p><a href="https://github.com/leweex95/psyche-monitoring" target="_blank" rel="noreferrer">Source repository ↗</a></div>
   </aside>
   <main>
    <header className="top"><div><div className="eyebrow top-kicker">ENGINEERING / OBSERVABILITY</div><h1>Provider reliability</h1><p className="muted">Inspect benchmark evidence, capabilities and historical runs.</p></div><div className="actions"><input ref={input} type="file" accept=".json,application/json" multiple hidden onChange={e=>void loadFiles(e.target.files)}/><button className="secondary" onClick={()=>setPasteOpen(v=>!v)} aria-expanded={pasteOpen}>Paste JSON</button><button className="primary" onClick={()=>input.current?.click()}>Import reports</button></div></header>
+   <OperatorPanel operator={operator}/>
    {pasteOpen&&<section className="paste-panel"><label htmlFor="paste">Paste report.json or n8n output array</label><textarea id="paste" value={paste} onChange={e=>setPaste(e.target.value)} placeholder="Paste benchmark JSON here" rows={6}/><div className="actions"><button className="secondary" onClick={()=>{setPasteOpen(false);setPaste("")}}>Cancel</button><button className="primary" disabled={!paste.trim()} onClick={importPaste}>Import JSON</button></div></section>}
    {error&&<div role="alert" className="message error">{error}</div>}
    {notice&&<div role="status" className="message notice">{notice}</div>}
@@ -92,8 +97,8 @@ function Dashboard(){
     <details><summary>Run provenance and contract</summary><dl className="facts"><dt>Run ID</dt><dd>{active.run_id}</dd><dt>Commit</dt><dd>{active.source.commit} {active.source.dirty?"(dirty)":"(clean)"}</dd><dt>Runner hash</dt><dd>{active.runner_sha256}</dd><dt>Probe version</dt><dd>{active.contract.probe_version}</dd><dt>Repetitions</dt><dd>{active.contract.repetitions}</dd><dt>Timeout / output limit</dt><dd>{active.contract.timeout_seconds}s / {active.contract.max_output_tokens} tokens</dd></dl></details>
    </Panel>
    </>:<section className="panel empty"><h2>No imported reports</h2><p>Import a report file or paste the n8n output. You can also view an authored synthetic example.</p><button className="secondary" onClick={()=>setShowExample(true)}>Show synthetic example</button></section>}
-   <Panel id="history" title="Run history & comparison" sub="Imported reports in the current browser session only. Example data is excluded.">
-    <div className="history-tools"><label className="select-label">Mode <select aria-label="History mode" value={modeFilter} onChange={e=>setModeFilter(e.target.value)}><option value="all">All modes</option><option value="fixture">Fixture</option><option value="live">Live</option></select></label><button className="secondary" disabled={!reports.length} onClick={clear}>Clear history</button></div>
+   <Panel id="history" title="Run history & comparison" sub={operator.connected?"Local benchmark reports synchronize automatically. Example data is excluded.":"Imported reports in the current browser session only. Example data is excluded."}>
+    <div className="history-tools"><label className="select-label">Mode <select aria-label="History mode" value={modeFilter} onChange={e=>setModeFilter(e.target.value)}><option value="all">All modes</option><option value="fixture">Fixture</option><option value="live">Live</option></select></label><button className="secondary" disabled={!imported.length} onClick={clear}>{localReports.length?"Clear imported history":"Clear history"}</button></div>
     {history.length?<div className="table-scroll"><table><thead><tr><th>Run</th><th>Mode</th><th>Eligible success</th><th>Decision</th></tr></thead><tbody>{history.map(r=><tr key={r.run_id} className={r.run_id===active?.run_id?"selected":""}><th scope="row"><button className="text-button" onClick={()=>{setSelected(r.run_id);setCompareId("")}}>{r.run_id}</button><small className="muted">{date(r)}</small></th><td>{r.mode}</td><td>{pct(eligibleRate(r))}</td><td>{displayDecision(r)}</td></tr>)}</tbody></table></div>:<p className="muted">No imported reports in this view.</p>}
     {active&&reports.length>0&&<div className="compare"><label className="select-label">Compare with compatible run <select aria-label="Comparison baseline" value={compareId} onChange={e=>setCompareId(e.target.value)}><option value="">Select baseline</option>{peers.map(r=><option key={r.run_id} value={r.run_id}>{r.run_id}</option>)}</select></label>{!peers.length&&<p className="muted small">Import another report with the same mode, contract, group configuration and runner hash.</p>}{baseline&&<div className="table-scroll"><table aria-label="Historical comparison"><thead><tr><th>Profile / probe</th><th>Selected success</th><th>Baseline success</th><th>Change (pp)</th></tr></thead><tbody>{active.groups.map(g=>{const b=baseline.groups.find(x=>x.profile_id===g.profile_id&&x.probe===g.probe);const delta=g.success_rate===null||b?.success_rate==null?null:(g.success_rate-b.success_rate)*100;return <tr key={g.profile_id+"/"+g.probe}><th scope="row">{g.profile_id}<small className="muted">{probeName(g.probe)}</small></th><td>{pct(g.success_rate)}</td><td>{pct(b?.success_rate??null)}</td><td>{delta===null?"—":(delta>0?"+":"")+delta.toFixed(1)}</td></tr>})}</tbody></table></div>}</div>}
    </Panel>

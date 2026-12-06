@@ -1,0 +1,24 @@
+import {test,expect} from "@playwright/test";
+import {fixture} from "../fixture";
+test("local controls synchronize real-shaped reports, progress and completed selection",async({page},info)=>{
+  let state="idle",requested=0;
+  const earlier=fixture("n8n-previous-1760000000000"),latest=fixture("n8n-monitor-new-1760000001000");
+  await page.route("**/api/session",r=>r.fulfill({json:{token:"test-session",experiment:"provider-reliability-fixture"}}));
+  await page.route("**/api/status",r=>r.fulfill({json:{history_version:state==="completed"?"2":"1",job:state==="idle"?null:{run_id:latest.run_id,state,planned:18,observed:state==="completed"?18:6,probes:[],error:null}}}));
+  await page.route("**/api/reports",r=>r.fulfill({json:{reports:state==="completed"?[earlier,latest]:[earlier]}}));
+  await page.route("**/api/run",async r=>{expect(r.request().headers()["x-psyche-token"]).toBe("test-session");expect(r.request().postDataJSON()).toEqual({experiment:"provider-reliability-fixture"});requested++;state="running";await r.fulfill({status:202,json:{job:{run_id:latest.run_id,state,planned:18,error:null}}})});
+  await page.goto("./");
+  await expect(page.getByText("Local operator connected",{exact:true}).first()).toBeVisible();
+  await expect(page.getByLabel("Selected run")).toHaveValue(earlier.run_id);
+  await page.getByRole("button",{name:"Run fixture benchmark"}).click();
+  await expect(page.getByRole("button",{name:"Benchmark running"})).toBeDisabled();
+  await expect(page.getByText("6 / 18 recorded probes")).toBeVisible();
+  await page.screenshot({path:info.outputPath("operator-running.png"),fullPage:true});
+  state="completed";
+  await expect(page.getByText("Execution completed",{exact:true})).toBeVisible();
+  await expect(page.getByLabel("Selected run")).toHaveValue(latest.run_id);
+  await expect(page.getByLabel("Selected run").locator("option")).toHaveCount(2);
+  await expect(page.getByRole("button",{name:"Run fixture benchmark"})).toBeEnabled();
+  expect(requested).toBe(1);
+  await page.screenshot({path:info.outputPath("operator-completed.png"),fullPage:true});
+});
