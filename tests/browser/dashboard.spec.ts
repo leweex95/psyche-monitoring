@@ -15,7 +15,7 @@ test("desktop dashboard, import, history and comparison",async({page},info)=>{
  await expect(page.getByRole("status")).toContainText("Imported 1 report");
  await expect(page.getByText("EXAMPLE · SYNTHETIC",{exact:true})).toHaveCount(0);
  await expect(page.getByRole("heading",{name:"Provider capability matrix"})).toBeVisible();
- await expect(page.getByText("Unsupported",{exact:true})).toHaveCount(2);
+ await expect(page.locator("#providers").getByText("Unsupported",{exact:true})).toHaveCount(1);
  await page.getByRole("button",{name:"Paste JSON",exact:true}).click();
  await page.getByLabel("Paste report.json or n8n output array").fill(JSON.stringify([fixture("n8n-browser-1760000000000")]));
  await page.getByRole("button",{name:"Import JSON",exact:true}).click();

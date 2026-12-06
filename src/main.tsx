@@ -10,7 +10,7 @@ const palette:Record<string,string>={passed:"#37c69b",failed:"#fa777b",unsupport
 const fmt=(n:number|null,digits=0)=>n===null?"—":n.toLocaleString("en-US",{maximumFractionDigits:digits});
 const pct=(n:number|null)=>n===null?"—":(n*100).toFixed(1)+"%";
 const date=(r:Report)=>runTime(r)?new Date(runTime(r)).toLocaleString():"Unknown time";
-const probeName=(s:string)=>({generation:"Generation",streaming:"Streaming",structured:"Structured output"}[s]??s);
+const probeName=(s:string)=>(({generation:"Generation",streaming:"Streaming",structured:"Structured output"} as Record<string,string>)[s]??s);
 const groupStatus=(g:Group)=>g.statuses.passed===g.planned?"pass":g.statuses.unsupported===g.planned?"unsupported":(g.statuses.failed??0)>0?"fail":"mixed";
 const label=(s:string)=>s.replaceAll("_"," ");
 function Metric({name,value,detail}:{name:string;value:string;detail:string}){return <article className="metric"><div className="eyebrow">{name}</div><div className="metric-value">{value}</div><div className="muted small">{detail}</div></article>}
