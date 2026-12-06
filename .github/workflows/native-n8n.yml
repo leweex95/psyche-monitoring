@@ -1,0 +1,33 @@
+name: Verify native n8n console
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: leweex95/psyche
+          ref: 66f48150eaf65356715898d5306eab20cc4a04c0
+          path: .ci-psyche
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install native n8n
+        run: npm install --global n8n@2.8.4 --no-audit --no-fund
+      - run: python -m venv .ci-psyche/.venv
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: python -m unittest discover -s tests -p test_local_console.py
+      - run: python -m tests.native_n8n_smoke .ci-psyche
