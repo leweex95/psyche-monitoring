@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {connectLocal,localState,localHistory,launchLocal,LIVE_PROFILES,type LocalPlan,type LiveProfile,type LocalRun} from "./local";
 import type {Report} from "./report";
+import {WorkflowTrace} from "./WorkflowTrace";
 type Props={onReports:(reports:Report[],select?:string)=>void};
 export function LocalPanel({onReports}:Props){
  const [token,setToken]=useState("");
@@ -13,6 +14,10 @@ export function LocalPanel({onReports}:Props){
  const [approved,setApproved]=useState(false);
  const [current,setCurrent]=useState<LocalRun|null>(null);
  const [busy,setBusy]=useState(false);
+ const [connected,setConnected]=useState(false);
+ const [contact,setContact]=useState<number|null>(null);
+ const [connectionError,setConnectionError]=useState("");
+ const busyRef=useRef(false);
  const [error,setError]=useState("");
  const [message,setMessage]=useState("Connecting to the private operator…");
  const callback=useRef(onReports);callback.current=onReports;
@@ -26,35 +31,29 @@ export function LocalPanel({onReports}:Props){
   setMessage(h.reports.length+" local benchmark report"+(h.reports.length===1?"":"s")+(h.skipped?" · "+h.skipped+" invalid report(s) skipped":"")+". No reports uploaded.");
  }
  useEffect(()=>{
-  let stopped=false;let timer:ReturnType<typeof setTimeout>;
-  async function begin(){
+  let stopped=false;let timer:ReturnType<typeof setTimeout>;let t="";
+  async function check(){
    try{
-    const t=await connectLocal();if(stopped)return;setToken(t);
-    await sync(t);if(stopped)return;
-    async function check(){
-     try{
-      const state=await localState(t);if(stopped)return;
-      setEnabled(state.live_enabled);setCurrent(state.current);
-      const run=state.current;
-      if(run&&run.status!=="running"&&seen.current!==run.run_id){
-       await sync(t,run.run_id);seen.current=run.run_id;
-      }
-     }catch(e){if(!stopped)setError(e instanceof Error?e.message:"Local operator unavailable")}
-     if(!stopped)timer=setTimeout(check,2000);
-    }
-    void check();
-   }catch(e){if(!stopped)setError(e instanceof Error?e.message:"Local operator unavailable")}
+    if(!t){t=await connectLocal();if(stopped)return;setToken(t)}
+    const state=await localState(t);if(stopped)return;
+    setConnected(true);setContact(Date.now());setConnectionError("");setEnabled(state.live_enabled);
+    if(!busyRef.current)setCurrent(state.current);
+    const run=state.current;
+    const key=run&&run.status!=="running"?run.run_id:"initial";
+    if(seen.current!==key){await sync(t,run?.status!=="running"?run?.run_id:undefined);if(stopped)return;seen.current=key}
+   }catch(e){if(!stopped){setConnected(false);setConnectionError(e instanceof Error?e.message:"Local operator unavailable");t="";setToken("");seen.current=""}}
+   if(!stopped)timer=setTimeout(check,2000);
   }
-  void begin();return()=>{stopped=true;clearTimeout(timer)};
+  void check();return()=>{stopped=true;clearTimeout(timer)};
  },[]);
  async function launch(){
-  if(!token||!valid||running||busy||interrupted)return;
-  setBusy(true);setError("");setApproved(false);
+  if(!token||!connected||!valid||running||busy||interrupted)return;
+  busyRef.current=true;setBusy(true);setError("");setApproved(false);
   try{
    const plan:LocalPlan=mode==="fixture"?{mode:"fixture"}:{mode:"live",authorized:true,profiles,openai_model:model,repetitions:reps,max_output_tokens:output};
    const run=await launchLocal(token,plan);setCurrent(run);
-  }catch(e){setError((e instanceof Error?e.message:"Run failed")+". Check status before retrying.")}
-  finally{setBusy(false)}
+  }catch(e){setConnected(false);setError((e instanceof Error?e.message:"Run failed")+". Check status before retrying.")}
+  finally{busyRef.current=false;setBusy(false)}
  }
  const valid=mode==="fixture"||(enabled&&approved&&profiles.length>0&&Number.isInteger(reps)&&reps>=1&&reps<=10&&Number.isInteger(output)&&output>=1&&output<=128&&planned<=120&&planned*output<=15360&&(!profiles.includes("openai")||/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(model)));
  return <section className="panel remote-panel" id="execution">
@@ -71,15 +70,16 @@ export function LocalPanel({onReports}:Props){
       <label className="approval"><input type="checkbox" checked={approved} disabled={running||busy} onChange={e=>setApproved(e.target.checked)}/> I authorize this bounded live provider run, including potential API charges.</label>
     </>}
     {mode==="fixture"&&<p className="muted small">18 synthetic probes; no provider credentials are accessed.</p>}
-    <button className="primary" disabled={!token||!valid||running||busy||interrupted} onClick={()=>void launch()}>{mode==="fixture"?"Run local n8n fixture":"Run authorized live benchmark"}</button>
+    <button className="primary" disabled={!token||!connected||!valid||running||busy||interrupted} onClick={()=>void launch()}>{mode==="fixture"?"Run local n8n fixture":"Run authorized live benchmark"}</button>
    </div>
   </div><div className="remote-progress">
-   <div className="remote-heading"><span className="eyebrow">Probe execution</span><strong>{current?current.status:"No active experiment"}</strong></div>
+   <div className="remote-heading"><span className="eyebrow">Probe execution</span><strong>{current?current.status:"No active experiment"}</strong><span className={"node-state "+(connected?"finished":"failed")}>{connected?"Connected · polling every 2 s":"Disconnected / reconnecting"}</span><small className="muted">Last successful state refresh: {contact===null?"—":new Date(contact).toLocaleTimeString()}</small>{connectionError&&<small role="alert" className="muted">{connectionError}. Last displayed state may be stale.</small>}</div>
    {current&&<><p className="small">{current.finished} / {current.planned} probe records finalized</p><div className="outcome-bar" role="progressbar" aria-valuenow={current.finished} aria-valuemax={current.planned} aria-valuemin={0}><div style={{background:"#37c69b",width:(100*current.finished/current.planned)+"%"}}/></div><div className="outcome-list">{Object.entries(current.counts).map(([k,v])=><div className="job-step" key={k}><span>{k.replaceAll("_"," ")}</span><strong>{v}</strong></div>)}</div><small className="muted">{current.run_id}</small>{current.error&&<p role="alert" className="message error">{current.error}</p>}</>}
    {interrupted&&<p role="alert" className="message error">Review the interrupted live run and restart the local operator before another launch.</p>}
    {error&&<p role="alert" className="message error">{error}</p>}
    <small className="muted">Progress comes from actual n8n connector probe records, not an estimated timer.</small>
   </div></div>
+  <WorkflowTrace key={current?.run_id??"idle"} trace={current?.telemetry??null} stale={!connected} active={running}/>
   <div className="history-sync"><div><strong>Private local history</strong><p role="status" className="muted small">{message}</p></div><button className="secondary" disabled={!token} onClick={()=>void sync(token).catch(e=>setError(String(e)))}>Refresh local history</button></div>
  </section>;
 }

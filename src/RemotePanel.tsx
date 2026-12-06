@@ -10,6 +10,7 @@ export function RemotePanel({onReports}:Props){
  const [runId,setRunId]=useState<number|null>(null);
  const [run,setRun]=useState<RemoteRun|null>(null);
  const [jobs,setJobs]=useState<RemoteJob[]>([]);
+ const [lastChecked,setLastChecked]=useState<number|null>(null);
  const [busy,setBusy]=useState(false);
  const [poll,setPoll]=useState(false);
  const [syncing,setSyncing]=useState(false);
@@ -36,7 +37,7 @@ export function RemotePanel({onReports}:Props){
   if(!approved||!token.trim()||busy||poll||requestId)return;
   const correlation=crypto.randomUUID();
   const current=++generation.current;
-  setRequestId(correlation);setRunId(null);setRun(null);setJobs([]);setError("");setStatus("Submitting fixture dispatch…");setBusy(true);
+  setRequestId(correlation);setRunId(null);setRun(null);setJobs([]);setLastChecked(null);setError("");setStatus("Submitting fixture dispatch…");setBusy(true);
   try{
    const id=await dispatchFixture(token.trim(),correlation);
    if(current!==generation.current)return;
@@ -63,7 +64,7 @@ export function RemotePanel({onReports}:Props){
      id=next.id;setRunId(id);setRun(next);setStatus("GitHub execution: "+phase(next.status,next.conclusion));
      const nextJobs=await getJobs(token.trim(),id);
      if(disposed)return;
-     setJobs(nextJobs);setError("");
+     setJobs(nextJobs);setLastChecked(Date.now());setError("");
      if(next.status==="completed"){
       if(next.conclusion!=="success"){setPoll(false);return}
       const found=await sync(next);
@@ -79,7 +80,7 @@ export function RemotePanel({onReports}:Props){
   return()=>{disposed=true;clearTimeout(timer)};
  },[poll,token,requestId]); // run ID is maintained locally within the polling session.
  function reset(){
-  ++generation.current;setPoll(false);setBusy(false);setRequestId("");setRunId(null);setRun(null);setJobs([]);setError("");setStatus("");
+  ++generation.current;setPoll(false);setBusy(false);setRequestId("");setRunId(null);setRun(null);setJobs([]);setLastChecked(null);setError("");setStatus("");
  }
  return <section className="panel remote-panel" id="execution">
   <div className="panel-heading"><h2>Experiment execution</h2><p>Authenticated GitHub dispatch → actual n8n fixture on hosted Windows → validated public report history.</p></div>
@@ -97,7 +98,7 @@ export function RemotePanel({onReports}:Props){
    {status&&<p role="status" className="small">{status}</p>}{error&&<p role="alert" className="message error">{error}</p>}
    {jobs.map(j=><div key={j.id} className="job"><div className="job-title"><strong>{j.name}</strong><span>{phase(j.status,j.conclusion)}</span></div>{j.steps.map((s,i)=><div className="job-step" key={i}><span>{s.name}</span><small>{phase(s.status,s.conclusion)}</small></div>)}</div>)}
    {requestId&&!busy&&!poll&&<button className="secondary" onClick={reset}>Clear tracked request</button>}
-   <small className="muted">Tracking is at GitHub job/step level. Individual n8n probe progress is not streamed.</small>
+   <small className="muted">{poll?"Tracking GitHub every 6 s":requestId?"Tracking stopped":"Idle"} · Last successful check: {lastChecked===null?"—":new Date(lastChecked).toLocaleTimeString()}</small><small className="muted">Public GitHub Pages receives GitHub job/step state only. For native n8n node events and per-probe updates, open the private local operator.</small>
   </div></div>
   <div className="history-sync"><div><strong>Public fixture history</strong><p role="status" className="muted small">{syncMessage}</p>{syncError&&<p role="alert" className="small">{syncError}</p>}</div><button className="secondary" disabled={syncing} onClick={()=>void sync()}>Refresh history</button></div>
  </section>;

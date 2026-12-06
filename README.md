@@ -23,3 +23,7 @@ Create a fine-grained token restricted to `leweex95/psyche` with Actions read/wr
 ## Private local operator
 
 For live runs use the local checkout of Psyche and a sibling checkout of this repository, then run Psyche's `integrations/n8n/start-monitoring.ps1`. Its `-AllowLive` option enables the host live gate; the UI still requires explicit per-run authorization and validates profiles and request/token budgets. Open http://127.0.0.1:8765/psyche-monitoring/. The same frontend switches to the loopback-only operator, loads private benchmark history and tracks actual probe records. It makes no GitHub API calls in this mode. TextGenHub stays excluded under mandatory output-token enforcement. Public Pages cannot access or execute private live runs.
+
+## Native workflow monitoring
+
+The private operator polls actual n8n lifecycle metadata and durable probe records every two seconds. Select nodes to inspect observed timestamps, follow the active node, filter individual probes, and inspect connection freshness. A node finish does not imply provider success. Unobserved and stale states are explicit. Only the dashboard-owned isolated benchmark instance is monitored; existing independent n8n editor sessions are not accessed. Public Pages tracks GitHub job/step progress, not private node events.
