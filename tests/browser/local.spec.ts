@@ -3,8 +3,21 @@ import {fixture} from "../fixture";
 test("private local live UI requires authorization and reads actual run progress contract",async({page},info)=>{
  let body:unknown=null;let started=false;let reads=0;
  const runId="n8n-local-123456abcdef-1760000002000";
+ // Authored synthetic live-shaped response; not an observed provider measurement.
  const report=fixture(runId);
- const live={...report,mode:"live",fixture_only:false,contract:{...report.contract,mode:"live"}};
+ const live={...report,mode:"live",fixture_only:false,contract:{...report.contract,mode:"live"},
+   logical_calls_observed:15,
+   groups:report.groups.map(g=>{
+    const model=g.profile_id==="fixture-ok"?"deepseek-flash":"deepseek-v4-pro";
+    const profile_id=g.profile_id==="fixture-ok"?"deepseek-flash":"deepseek-pro";
+    const calls=g.eligible_observed;
+    const passed=g.statuses.passed??0;
+    return {...g,profile_id,provider:"deepseek",requested_model:model,logical_calls_observed:calls,
+      latency_samples:passed,latency_p50_ms:passed?500:null,latency_p95_ms:passed?800:null,
+      model_identity:calls?{match:calls}:{},input_tokens:{reported_sum:calls?calls*11:null,observed_count:calls,attempted_count:calls},
+      output_tokens:{reported_sum:calls?calls*3:null,observed_count:calls,attempted_count:calls}}
+   }),
+ };
  await page.route("https://api.github.com/**",()=>{throw Error("Local operator must not contact GitHub")});
  await page.route("http://127.0.0.1:8765/**",async route=>{
   const request=route.request(),url=new URL(request.url());
@@ -34,5 +47,7 @@ test("private local live UI requires authorization and reads actual run progress
  expect(body).toEqual({mode:"live",authorized:true,profiles:["deepseek-flash","deepseek-pro"],openai_model:"",repetitions:3,max_output_tokens:128});
  await expect(page.getByText("18 / 18 probe records finalized")).toBeVisible({timeout:15000});
  await expect(page.getByLabel("Selected run")).toHaveValue(runId);
+ await expect(page.locator("#performance .recharts-wrapper")).toBeVisible();
+ await expect(page.getByText("deepseek-v4-pro",{exact:false}).first()).toBeVisible();
  await page.screenshot({path:info.outputPath("private-operator.png"),fullPage:true});
 });

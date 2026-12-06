@@ -19,6 +19,7 @@ export function LocalPanel({onReports}:Props){
  const seen=useRef("");
  const planned=mode==="fixture"?18:profiles.length*3*reps;
  const running=current?.status==="running";
+ const interrupted=current?.mode==="live"&&(current.status==="failed"||current.status==="incomplete");
  async function sync(t:string,select?:string){
   const h=await localHistory(t);
   callback.current(h.reports,select&&h.reports.some(r=>r.run_id===select)?select:undefined);
@@ -47,7 +48,7 @@ export function LocalPanel({onReports}:Props){
   void begin();return()=>{stopped=true;clearTimeout(timer)};
  },[]);
  async function launch(){
-  if(!token||running||busy)return;
+  if(!token||!valid||running||busy||interrupted)return;
   setBusy(true);setError("");setApproved(false);
   try{
    const plan:LocalPlan=mode==="fixture"?{mode:"fixture"}:{mode:"live",authorized:true,profiles,openai_model:model,repetitions:reps,max_output_tokens:output};
@@ -70,11 +71,12 @@ export function LocalPanel({onReports}:Props){
       <label className="approval"><input type="checkbox" checked={approved} disabled={running||busy} onChange={e=>setApproved(e.target.checked)}/> I authorize this bounded live provider run, including potential API charges.</label>
     </>}
     {mode==="fixture"&&<p className="muted small">18 synthetic probes; no provider credentials are accessed.</p>}
-    <button className="primary" disabled={!token||!valid||running||busy} onClick={()=>void launch()}>{mode==="fixture"?"Run local n8n fixture":"Run authorized live benchmark"}</button>
+    <button className="primary" disabled={!token||!valid||running||busy||interrupted} onClick={()=>void launch()}>{mode==="fixture"?"Run local n8n fixture":"Run authorized live benchmark"}</button>
    </div>
   </div><div className="remote-progress">
    <div className="remote-heading"><span className="eyebrow">Probe execution</span><strong>{current?current.status:"No active experiment"}</strong></div>
    {current&&<><p className="small">{current.finished} / {current.planned} probe records finalized</p><div className="outcome-bar" role="progressbar" aria-valuenow={current.finished} aria-valuemax={current.planned} aria-valuemin={0}><div style={{background:"#37c69b",width:(100*current.finished/current.planned)+"%"}}/></div><div className="outcome-list">{Object.entries(current.counts).map(([k,v])=><div className="job-step" key={k}><span>{k.replaceAll("_"," ")}</span><strong>{v}</strong></div>)}</div><small className="muted">{current.run_id}</small>{current.error&&<p role="alert" className="message error">{current.error}</p>}</>}
+   {interrupted&&<p role="alert" className="message error">Review the interrupted live run and restart the local operator before another launch.</p>}
    {error&&<p role="alert" className="message error">{error}</p>}
    <small className="muted">Progress comes from actual n8n connector probe records, not an estimated timer.</small>
   </div></div>
