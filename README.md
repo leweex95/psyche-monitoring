@@ -10,8 +10,12 @@ Node 22.12+; run `npm install`, `npm run dev`, `npm test`, `npm run build`. Brow
 
 Open the dashboard and import one or more JSON files from Psyche's ignored `evals/results/n8n-provider/<run-id>/report.json`, or paste the n8n Attention / Fixture Report output. The schema v1 projection is held in browser memory only. Reload clears imported data. The example uses fabricated fixture data; it is never combined with imported history. No report is sent to a server. Import synthetic benchmark reports only, not personal data.
 
-Fixture and live results are distinct; missing metrics are unavailable, not zero. Historical comparison requires matching contract, groups and runner hash. No live dispatch or automatic report publication yet. The future execution control plane must authenticate and enforce budgets server-side.
+Fixture and live results are distinct; missing metrics are unavailable, not zero. Historical comparison requires matching contract, groups and runner hash. Live dispatch remains disabled. The fixture control plane uses authenticated GitHub Actions dispatch and a fixed fixture contract.
 
 ## Deployment
 
 In repository Settings > Pages, select GitHub Actions as the source once. The master workflow builds, tests and publishes the static dist directory. Never commit actual local reports or secrets. CI screenshots are available as workflow artifacts.
+
+## Connected fixture execution
+
+Create a fine-grained token restricted to `leweex95/psyche` with Actions read/write (metadata read automatically included). Enter it into Experiment execution; it remains in tab memory only, never persisted or included in public history requests. Approve the public synthetic fixture publication and click Run n8n fixture. The dashboard dispatches only the fixed main workflow and tracks the correlated run and job steps, then fetches the matching published report from Psyche's monitoring-results branch. It does not expose a local machine or accept arbitrary commands. The first public history load is automatic; refresh can be triggered manually. Clearing local history does not delete published reports. Hosted runner progress is step-level, not individual probe telemetry. Actual private/live reports are imported locally until a private execution boundary is available. Tests mock all GitHub requests; no real token or dispatch in frontend CI.

@@ -1,0 +1,56 @@
+import {parseImport, type Report} from "./report";
+const API="https://api.github.com/repos/leweex95/psyche";
+const WORKFLOW="/actions/workflows/monitoring-fixture.yml";
+export interface RemoteRun {id:number;run_attempt:number;display_title:string;status:string;conclusion:string|null}
+export interface RemoteJob {id:number;name:string;status:string;conclusion:string|null;steps:{name:string;status:string;conclusion:string|null}[]}
+export type Request = typeof fetch;
+
+function validId(id:number){if(!Number.isSafeInteger(id)||id<1)throw Error("Invalid GitHub run ID");return id}
+async function request(path:string,token:string,init:RequestInit={},send:Request=fetch){
+ const res=await send(API+path,{...init,cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",
+  headers:{Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2026-03-10",...(token?{Authorization:"Bearer "+token}:{}),...init.headers}});
+ return res;
+}
+function checked(res:Response){if(!res.ok)throw Error("GitHub request failed ("+res.status+"). Check repository access, workflow availability and token permissions.");return res;}
+function parseRun(x:unknown):RemoteRun{
+ const v=x as RemoteRun;
+ if(!v||typeof v!=="object"||typeof v.display_title!=="string"||typeof v.status!=="string"||!(v.conclusion===null||typeof v.conclusion==="string"))throw Error("Invalid run response");
+ validId(v.id);validId(v.run_attempt);return {id:v.id,run_attempt:v.run_attempt,display_title:v.display_title,status:v.status,conclusion:v.conclusion};
+}
+export function runUrl(id:number){return "https://github.com/leweex95/psyche/actions/runs/"+validId(id);}
+export async function dispatchFixture(token:string,requestId:string,send:Request=fetch):Promise<number|null>{
+ if(!token.trim())throw Error("A repository-scoped GitHub token is required.");
+ if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(requestId))throw Error("Invalid request ID");
+ const res=checked(await request(WORKFLOW+"/dispatches",token,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ref:"main",inputs:{request_id:requestId},return_run_details:true})},send));
+ if(res.status===204)return null;
+ const x=await res.json() as {workflow_run_id?:number};
+ return x.workflow_run_id===undefined?null:validId(x.workflow_run_id);
+}
+export async function findRun(token:string,requestId:string,send:Request=fetch):Promise<RemoteRun|null>{
+ const res=checked(await request(WORKFLOW+"/runs?event=workflow_dispatch&branch=main&per_page=30",token,{},send));
+ const x=await res.json() as {workflow_runs:unknown[]};
+ if(!Array.isArray(x.workflow_runs))throw Error("Invalid run list");
+ return x.workflow_runs.map(parseRun).find(r=>r.display_title==="Monitoring fixture "+requestId)??null;
+}
+export async function getRun(token:string,id:number,send:Request=fetch):Promise<RemoteRun>{
+ const r=parseRun(await checked(await request("/actions/runs/"+validId(id),token,{},send)).json());
+ if(r.id!==id)throw Error("GitHub run identity mismatch");
+ return r;
+}
+export async function getJobs(token:string,id:number,send:Request=fetch):Promise<RemoteJob[]>{
+ const res=checked(await request("/actions/runs/"+validId(id)+"/jobs?filter=latest&per_page=30",token,{},send));
+ const v=await res.json() as {jobs:RemoteJob[]};
+ if(!Array.isArray(v.jobs))throw Error("Invalid jobs response");
+ return v.jobs.map(j=>({id:validId(j.id),name:String(j.name),status:String(j.status),conclusion:j.conclusion??null,steps:Array.isArray(j.steps)?j.steps.map(s=>({name:String(s.name),status:String(s.status),conclusion:s.conclusion??null})):[]}));
+}
+export async function fetchHistory(send:Request=fetch):Promise<Report[]>{
+ // Public fixture history is the only automatically synchronized data. Never send the operator token.
+ const res=await request("/contents/history.json?ref=monitoring-results","",{headers:{Accept:"application/vnd.github.raw+json"}},send);
+ if(res.status===404)return [];
+ const reports=parseImport(await checked(res).text());
+ if(reports.length>50||reports.some(r=>!r.fixture_only||r.mode!=="fixture"||r.logical_calls_observed!==0||r.workflow_transport?.observed!==18||r.workflow_transport.errors!==0||!/^n8n-gh-\d+-\d+-\d{13}$/.test(r.run_id)))throw Error("Unexpected public history contract");
+ return reports;
+}
+export function reportForRun(reports:Report[],run:RemoteRun){
+ return reports.find(r=>r.run_id.startsWith("n8n-gh-"+run.id+"-"+run.run_attempt+"-"));
+}
