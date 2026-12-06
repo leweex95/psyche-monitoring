@@ -1,5 +1,6 @@
 import {parseImport, type Report} from "./report";
 import {parseTrace,type Trace} from "./telemetry";
+import {parseSafety,type SafetyReport} from "./safety";
 const API="https://api.github.com/repos/leweex95/psyche";
 const WORKFLOW="/actions/workflows/monitoring-fixture.yml";
 export interface RemoteRun {id:number;run_attempt:number;display_title:string;status:string;conclusion:string|null}
@@ -64,4 +65,38 @@ export async function fetchPublicTrace(token:string,run:RemoteRun,send:Request=f
  const prefix="n8n-gh-"+validId(run.id)+"-"+validId(run.run_attempt)+"-";
  if(typeof value?.run_id!=="string"||!value.run_id.startsWith(prefix)||!/^n8n-gh-\d+-\d+-\d{13}$/.test(value.run_id))return null;
  return parseTrace(value,value.run_id,18);
+}
+
+export const SAFETY_WORKFLOW="/actions/workflows/monitoring-safety.yml";
+export async function latestDispatch(workflow:"provider-reliability"|"safety-degraded",token="",send:Request=fetch){
+ const path=workflow==="provider-reliability"?WORKFLOW:SAFETY_WORKFLOW;
+ const response=await request(path+"/runs?event=workflow_dispatch&branch=main&per_page=1",token,{},send);
+ if(response.status===404)throw Error("Workflow not available on main");
+ const x=await checked(response).json() as {workflow_runs:unknown[]};
+ if(!Array.isArray(x.workflow_runs))throw Error("Invalid workflow list");
+ if(!x.workflow_runs.length)return null;
+ const item=x.workflow_runs[0] as RemoteRun&{created_at:string;event:string;head_branch:string};
+ const run=parseRun(item);const time=Date.parse(item.created_at);
+ if(item.event!=="workflow_dispatch"||item.head_branch!=="main"||!Number.isFinite(time))throw Error("Unexpected latest workflow trigger");
+ return {...run,triggered_ms:time};
+}
+export async function latestSafetyOutput(send:Request=fetch):Promise<SafetyReport|null>{
+ const res=await request("/contents/latest.json?ref=monitoring-safety-results","",{headers:{Accept:"application/vnd.github.raw+json"}},send);
+ if(res.status===404)return null;
+ const raw=await checked(res).text();if(raw.length>64000)throw Error("Safety report exceeds size limit");
+ const report=parseSafety(JSON.parse(raw));
+ if(!/^n8n-safety-gh-\d+-\d+-\d{13}$/.test(report.run_id)||report.source.dirty)throw Error("Unexpected public safety report");
+ return report;
+}
+export async function dispatchSafety(token:string,requestId:string,send:Request=fetch):Promise<number|null>{
+ if(!token.trim()||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(requestId))throw Error("Invalid authorized dispatch");
+ const res=checked(await request(SAFETY_WORKFLOW+"/dispatches",token,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ref:"main",inputs:{request_id:requestId},return_run_details:true})},send));
+ if(res.status===204)return null;
+ const x=await res.json() as {workflow_run_id?:number};return x.workflow_run_id===undefined?null:validId(x.workflow_run_id);
+}
+export async function findSafetyRun(token:string,requestId:string,send:Request=fetch):Promise<RemoteRun|null>{
+ const res=checked(await request(SAFETY_WORKFLOW+"/runs?event=workflow_dispatch&branch=main&per_page=30",token,{},send));
+ const x=await res.json() as {workflow_runs:unknown[]};
+ if(!Array.isArray(x.workflow_runs))throw Error("Invalid safety run list");
+ return x.workflow_runs.map(parseRun).find(r=>r.display_title==="Safety degraded evaluation "+requestId)??null;
 }

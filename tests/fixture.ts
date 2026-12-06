@@ -1,1 +1,9 @@
-export {fixture} from "../src/example.ts";
+// Test-only authored data; never bundled or displayed in the production dashboard.
+export function fixture(id="n8n-example-1760000000000") {
+  const groups=["fixture-ok","fixture-mixed"].flatMap(profile=>["generation","streaming","structured"].map(probe=>{
+    const status=profile==="fixture-mixed"?(probe==="streaming"?"unsupported":probe==="structured"?"failed":"passed"):"passed";
+    const tokens={reported_sum:null,observed_count:0,attempted_count:0};
+    return {profile_id:profile,provider:"fixture",requested_model:profile,thinking:false,probe,planned:3,statuses:{[status]:3},eligible_observed:status==="unsupported"?0:3,success_rate:status==="unsupported"?null:status==="passed"?1:0,logical_calls_observed:0,latency_samples:0,latency_p50_ms:null,latency_p95_ms:null,ttft_samples:0,ttft_p50_ms:null,ttft_p95_ms:null,model_identity:status==="unsupported"?{}:{unknown:3},failure_classes:status==="failed"?{schema_validation:3}:status==="unsupported"?{capability:3}:{},input_tokens:tokens,output_tokens:tokens,actual_cost_usd:null};
+  }));
+  return {schema_version:1,run_id:id,mode:"fixture",fixture_only:true,execution_status:"completed",decision:"regression",planned_probes:18,status_counts:{passed:12,failed:3,unsupported:3},logical_calls_observed:0,indeterminate_call_count:0,actual_cost_usd:null,groups,comparison:{baseline_run_id:null,regressions:["fixture-mixed/structured:below_minimum_success_rate"],missing_evidence:["fixture-mixed/streaming:no_eligible_measurements","fixture-mixed/streaming:unsupported_or_blocked"]},workflow_transport:{expected:18,observed:18,errors:0,statuses:{passed:12,failed:3,unsupported:3}},source:{commit:"synthetic-example",dirty:false},contract:{probe_version:"n8n-provider-synthetic-v1",mode:"fixture",repetitions:3,timeout_seconds:30,max_output_tokens:128},attention_required:true,latency_method:"nearest_rank; successful probes only; process-per-probe (no warm connection reuse)",runner_sha256:"synthetic-example"};
+}

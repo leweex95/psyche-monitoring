@@ -27,6 +27,7 @@ test("private local live UI requires authorization and reads actual run progress
   if(url.pathname.startsWith("/api/")){
    if(url.pathname==="/api/session"){await route.fulfill({json:{token:"synthetic-session-token-12345678901234567890"}});return}
    expect(request.headers().authorization).toBe("Bearer synthetic-session-token-12345678901234567890");
+   if(url.pathname==="/api/workflows"){await route.fulfill({json:[{id:"provider-reliability",run_id:null,triggered_ms:null,trigger:null,status:"never_observed",output:null},{id:"safety-degraded",run_id:null,triggered_ms:null,trigger:null,status:"never_observed",output:null}]});return}
    if(url.pathname==="/api/reports"){await route.fulfill({json:started&&reads>=3?[live]:[]});return}
    if(url.pathname==="/api/state"){
     if(disconnect){await route.fulfill({status:503});return}

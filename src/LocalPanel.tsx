@@ -24,6 +24,7 @@ export function LocalPanel({onReports}:Props){
  const seen=useRef("");
  const planned=mode==="fixture"?18:profiles.length*3*reps;
  const running=current?.status==="running";
+ const providerCurrent=current?.mode==="safety"?null:current;
  const interrupted=current?.mode==="live"&&(current.status==="failed"||current.status==="incomplete");
  async function sync(t:string,select?:string){
   const h=await localHistory(t);
@@ -73,13 +74,13 @@ export function LocalPanel({onReports}:Props){
     <button className="primary" disabled={!token||!connected||!valid||running||busy||interrupted} onClick={()=>void launch()}>{mode==="fixture"?"Run local n8n fixture":"Run authorized live benchmark"}</button>
    </div>
   </div><div className="remote-progress">
-   <div className="remote-heading"><span className="eyebrow">Probe execution</span><strong>{current?current.status:"No active experiment"}</strong><span className={"node-state "+(connected?"finished":"failed")}>{connected?"Connected · polling every 2 s":"Disconnected / reconnecting"}</span><small className="muted">Last successful state refresh: {contact===null?"—":new Date(contact).toLocaleTimeString()}</small>{connectionError&&<small role="alert" className="muted">{connectionError}. Last displayed state may be stale.</small>}</div>
-   {current&&<><p className="small">{current.finished} / {current.planned} probe records finalized</p><div className="outcome-bar" role="progressbar" aria-valuenow={current.finished} aria-valuemax={current.planned} aria-valuemin={0}><div style={{background:"#37c69b",width:(100*current.finished/current.planned)+"%"}}/></div><div className="outcome-list">{Object.entries(current.counts).map(([k,v])=><div className="job-step" key={k}><span>{k.replaceAll("_"," ")}</span><strong>{v}</strong></div>)}</div><small className="muted">{current.run_id}</small>{current.error&&<p role="alert" className="message error">{current.error}</p>}</>}
+   <div className="remote-heading"><span className="eyebrow">Probe execution</span><strong>{providerCurrent?providerCurrent.status:running?"Safety workflow is running":"No active experiment"}</strong><span className={"node-state "+(connected?"finished":"failed")}>{connected?"Connected · polling every 2 s":"Disconnected / reconnecting"}</span><small className="muted">Last successful state refresh: {contact===null?"—":new Date(contact).toLocaleTimeString()}</small>{connectionError&&<small role="alert" className="muted">{connectionError}. Last displayed state may be stale.</small>}</div>
+   {providerCurrent&&<><p className="small">{providerCurrent.finished} / {providerCurrent.planned} probe records finalized</p><div className="outcome-bar" role="progressbar" aria-valuenow={providerCurrent.finished} aria-valuemax={providerCurrent.planned} aria-valuemin={0}><div style={{background:"#37c69b",width:(100*providerCurrent.finished/providerCurrent.planned)+"%"}}/></div><div className="outcome-list">{Object.entries(providerCurrent.counts).map(([k,v])=><div className="job-step" key={k}><span>{k.replaceAll("_"," ")}</span><strong>{v}</strong></div>)}</div><small className="muted">{providerCurrent.run_id}</small>{providerCurrent.error&&<p role="alert" className="message error">{providerCurrent.error}</p>}</>}
    {interrupted&&<p role="alert" className="message error">Review the interrupted live run and restart the local operator before another launch.</p>}
    {error&&<p role="alert" className="message error">{error}</p>}
    <small className="muted">Progress comes from actual n8n connector probe records, not an estimated timer.</small>
   </div></div>
-  <WorkflowTrace key={current?.run_id??"idle"} trace={current?.telemetry??null} stale={!connected} active={running}/>
+  <WorkflowTrace key={providerCurrent?.run_id??"idle"} trace={providerCurrent?.telemetry??null} stale={!connected} active={providerCurrent?.status==="running"}/>
   <div className="history-sync"><div><strong>Private local history</strong><p role="status" className="muted small">{message}</p></div><button className="secondary" disabled={!token} onClick={()=>void sync(token).catch(e=>setError(String(e)))}>Refresh local history</button></div>
  </section>;
 }
