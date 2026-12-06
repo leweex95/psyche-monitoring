@@ -1,4 +1,5 @@
 import {parseImport, type Report} from "./report";
+import {parseTrace,type Trace} from "./telemetry";
 const API="https://api.github.com/repos/leweex95/psyche";
 const WORKFLOW="/actions/workflows/monitoring-fixture.yml";
 export interface RemoteRun {id:number;run_attempt:number;display_title:string;status:string;conclusion:string|null}
@@ -7,7 +8,7 @@ export type Request = typeof fetch;
 
 function validId(id:number){if(!Number.isSafeInteger(id)||id<1)throw Error("Invalid GitHub run ID");return id}
 async function request(path:string,token:string,init:RequestInit={},send:Request=fetch){
- const res=await send(API+path,{...init,cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",
+ const res=await send(API+path,{...init,cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(10000),
   headers:{Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2026-03-10",...(token?{Authorization:"Bearer "+token}:{}),...init.headers}});
  return res;
 }
@@ -53,4 +54,14 @@ export async function fetchHistory(send:Request=fetch):Promise<Report[]>{
 }
 export function reportForRun(reports:Report[],run:RemoteRun){
  return reports.find(r=>r.run_id.startsWith("n8n-gh-"+run.id+"-"+run.run_attempt+"-"));
+}
+
+export async function fetchPublicTrace(token:string,run:RemoteRun,send:Request=fetch):Promise<Trace|null>{
+ const res=await request("/contents/progress.json?ref=monitoring-progress",token,{headers:{Accept:"application/vnd.github.raw+json"}},send);
+ if(res.status===404)return null;
+ const raw=await checked(res).text();if(raw.length>64000)throw Error("Public progress exceeds size limit");
+ const value=JSON.parse(raw) as {run_id?:string};
+ const prefix="n8n-gh-"+validId(run.id)+"-"+validId(run.run_attempt)+"-";
+ if(typeof value?.run_id!=="string"||!value.run_id.startsWith(prefix)||!/^n8n-gh-\d+-\d+-\d{13}$/.test(value.run_id))return null;
+ return parseTrace(value,value.run_id,18);
 }

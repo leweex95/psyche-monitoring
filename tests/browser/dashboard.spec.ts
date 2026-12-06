@@ -1,5 +1,6 @@
 import {test,expect} from "@playwright/test";
 import {fixture} from "../fixture";
+import {traceFixture} from "../traceFixture";
 // All CI network interactions are mocked; never dispatch real runs.
 test.beforeEach(async({page})=>{await page.route("https://api.github.com/repos/leweex95/psyche/contents/history.json?*",route=>route.fulfill({status:404,body:"not found"}))});
 test("desktop dashboard, import, history and comparison",async({page},info)=>{
@@ -44,7 +45,7 @@ test("mobile fits viewport and keeps table scrolling inside panels",async({page}
 });
 
 test("authenticated fixture dispatch, progress and automatic matching report synchronization",async({page},info)=>{
- let dispatched=false;let requestId="";let sent=0;
+ let dispatched=false;let requestId="";let sent=0;let checks=0;
  const remote=fixture("n8n-gh-123456-1-1760000002000");
  await page.route("https://api.github.com/repos/leweex95/psyche/**",async route=>{
   const req=route.request(),url=req.url();
@@ -60,8 +61,9 @@ test("authenticated fixture dispatch, progress and automatic matching report syn
    requestId=body.inputs.request_id;dispatched=true;
    await route.fulfill({status:200,headers,json:{workflow_run_id:123456}});return;
   }
+  if(url.includes("/contents/progress.json")){expect(req.headers().authorization).toBe("Bearer fake-test-token");await route.fulfill({headers,json:traceFixture(remote.run_id,checks>=2)});return}
   if(url.includes("/jobs?")){await route.fulfill({headers,json:{jobs:[{id:5,name:"execute",status:"completed",conclusion:"success",steps:[{name:"Run actual n8n fixture workflow",status:"completed",conclusion:"success"}]}]}});return}
-  if(url.endsWith("/actions/runs/123456")){await route.fulfill({headers,json:{id:123456,run_attempt:1,display_title:"Monitoring fixture "+requestId,status:"completed",conclusion:"success"}});return}
+  if(url.endsWith("/actions/runs/123456")){checks++;await route.fulfill({headers,json:{id:123456,run_attempt:1,display_title:"Monitoring fixture "+requestId,status:checks>=2?"completed":"in_progress",conclusion:checks>=2?"success":null}});return}
   await route.fulfill({status:404,headers});
  });
  await page.goto("./");
@@ -70,7 +72,12 @@ test("authenticated fixture dispatch, progress and automatic matching report syn
  await expect(page.getByRole("button",{name:"Run n8n fixture"})).toBeDisabled();
  await page.getByLabel("Publish the validated synthetic fixture report").check();
  await page.getByRole("button",{name:"Run n8n fixture"}).click();
- await expect(page.getByText("Completed. Matching verified n8n report synchronized.")).toBeVisible();
+ await expect(page.getByRole("button",{name:"Execute Individual Probes · Running"})).toBeVisible();
+ await page.getByRole("button",{name:"Follow active node"}).click();
+ await expect(page.locator(".trace-detail")).toContainText("Execute Individual Probes");
+ await expect(page.getByText("Completed. Matching verified n8n report synchronized.")).toBeVisible({timeout:20000});
+ await expect(page.getByRole("button",{name:"Attention / Fixture Report · Finished"})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Accepted Live Report · Not observed"})).toBeVisible();
  await expect(page.getByLabel("Selected run")).toHaveValue(remote.run_id);
  await expect(page.getByText("Run actual n8n fixture workflow")).toBeVisible();
  expect(sent).toBe(1);

@@ -1,10 +1,11 @@
 import {test,expect} from "@playwright/test";
 import {fixture} from "../fixture";
+import {traceFixture} from "../traceFixture";
 test("private local live UI requires authorization and reads actual run progress contract",async({page},info)=>{
  let body:unknown=null;let started=false;let reads=0;
  const runId="n8n-local-123456abcdef-1760000002000";
  let disconnect=false;
- const trace=()=>({schema_version:1,run_id:runId,source:"n8n_event_bus",available:true,execution_id:"42",state:reads>=3?"completed":"running",observed_ms:Date.now(),last_event_ms:Date.now(),nodes:[{id:"start",name:"Manual Benchmark",type:"webhook",status:"finished",started_ms:1760000002000,finished_ms:1760000003000},{id:"execute",name:"Execute Individual Probes",type:"executeCommand",status:reads>=3?"finished":"running",started_ms:1760000003000,finished_ms:reads>=3?1760000004000:null}],edges:[{from:"start",to:"execute",output:0}],probes:Array.from({length:18},(_,index)=>({index,profile:"deepseek-flash",probe:"generation",repetition:index+1,status:index<(reads>=3?18:6)?"passed":index===6?"running":"unobserved"}))});
+ const trace=()=>traceFixture(runId,reads>=3,true);
  // Authored synthetic live-shaped response; not an observed provider measurement.
  const report=fixture(runId);
  const live={...report,mode:"live",fixture_only:false,contract:{...report.contract,mode:"live"},

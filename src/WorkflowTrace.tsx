@@ -7,7 +7,7 @@ export function WorkflowTrace({trace,stale,active}:{trace:Trace|null;stale:boole
  const [selected,setSelected]=useState("");
  const [filter,setFilter]=useState("all");
  const canvas=useRef<HTMLDivElement>(null);
- if(!trace)return <section className="trace-panel"><h3>Native n8n workflow</h3><p className="muted small">No native events received. Start a local experiment to observe its actual execution graph.</p></section>;
+ if(!trace)return <section className="trace-panel"><h3>Native n8n workflow</h3><p className="muted small">No native events received for this experiment. Waiting for the actual execution graph.</p></section>;
  const current=trace.nodes.find(n=>n.status==="running");
  const detail=trace.nodes.find(n=>n.id===selected)??current??[...trace.nodes].reverse().find(n=>n.status!=="unobserved")??trace.nodes[0];
  // Use actual edges to derive topological layers. Keep branches vertically separated.
