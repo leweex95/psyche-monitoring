@@ -3,9 +3,9 @@ import {dispatchFixture,findRun,getRun,getJobs,fetchHistory,fetchPublicTrace,rep
 import type {Report} from "./report";
 import type {Trace} from "./telemetry";
 import {WorkflowTrace} from "./WorkflowTrace";
-type Props={onReports:(reports:Report[],select?:string)=>void};
+type Props={onReports:(reports:Report[],select?:string)=>void;onToken?:(token:string)=>void;onRefresh?:()=>void};
 function phase(status:string,conclusion:string|null){return status==="completed"?(conclusion??"completed"):status.replaceAll("_"," ")}
-export function RemotePanel({onReports}:Props){
+export function RemotePanel({onReports,onToken,onRefresh}:Props){
  const [token,setToken]=useState("");
  const [approved,setApproved]=useState(false);
  const [requestId,setRequestId]=useState("");
@@ -43,7 +43,7 @@ export function RemotePanel({onReports}:Props){
   if(!approved||!token.trim()||busy||poll||requestId)return;
   const correlation=crypto.randomUUID();
   const current=++generation.current;
-  setRequestId(correlation);setRunId(null);setRun(null);setJobs([]);setLastChecked(null);setTrace(null);setTraceError("");setError("");setStatus("Submitting fixture dispatch…");setBusy(true);
+  onToken?.(token.trim());onRefresh?.();setRequestId(correlation);setRunId(null);setRun(null);setJobs([]);setLastChecked(null);setTrace(null);setTraceError("");setError("");setStatus("Submitting fixture dispatch…");setBusy(true);
   try{
    const id=await dispatchFixture(token.trim(),correlation);
    if(current!==generation.current)return;
@@ -70,7 +70,7 @@ export function RemotePanel({onReports}:Props){
      id=next.id;setRunId(id);setRun(next);setStatus("GitHub execution: "+phase(next.status,next.conclusion));
      const nextJobs=await getJobs(token.trim(),id);
      if(disposed)return;
-     setJobs(nextJobs);setLastChecked(Date.now());setError("");
+     setJobs(nextJobs);setLastChecked(Date.now());setError("");onRefresh?.();
      try{
       const observed=await fetchPublicTrace(token.trim(),next);if(disposed)return;
       if(observed){setTrace(observed);setTraceError("");setClock(Date.now())}
@@ -102,7 +102,7 @@ export function RemotePanel({onReports}:Props){
     <label htmlFor="github-token">Fine-grained GitHub token (Psyche repository, Actions: read/write; Contents: read)</label>
     <input id="github-token" type="password" autoComplete="off" spellCheck={false} value={token} disabled={busy||poll} placeholder="Session-only token" onChange={e=>setToken(e.target.value)}/>
     <label className="approval"><input type="checkbox" checked={approved} disabled={busy||poll} onChange={e=>setApproved(e.target.checked)}/> Publish the validated synthetic fixture report and status metadata publicly.</label>
-    <div className="actions"><button className="primary" disabled={!token.trim()||!approved||busy||poll||!!requestId} onClick={()=>void launch()}>Run n8n fixture</button>{poll?<button className="secondary" onClick={()=>setPoll(false)}>Pause tracking</button>:requestId&&<button className="secondary" disabled={!token.trim()||busy} onClick={()=>setPoll(true)}>Resume tracking</button>}<button className="secondary" disabled={busy||poll} onClick={()=>{setToken("");setApproved(false)}}>Forget token</button></div>
+    <div className="actions"><button className="primary" disabled={!token.trim()||!approved||busy||poll||!!requestId} onClick={()=>void launch()}>Run n8n fixture</button>{poll?<button className="secondary" onClick={()=>setPoll(false)}>Pause tracking</button>:requestId&&<button className="secondary" disabled={!token.trim()||busy} onClick={()=>setPoll(true)}>Resume tracking</button>}<button className="secondary" disabled={busy||poll} onClick={()=>{setToken("");onToken?.("");setApproved(false)}}>Forget token</button></div>
     <small className="muted">Token stays in this tab's memory and is sent only to api.github.com. No live dispatch or provider credentials. <a className="text-button" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Create scoped token ↗</a></small>
    </div>
   </div><div className="remote-progress">

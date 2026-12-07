@@ -2,17 +2,17 @@ import {test,expect} from "@playwright/test";
 import {fixture} from "../fixture";
 import {traceFixture} from "../traceFixture";
 // All CI network interactions are mocked; never dispatch real runs.
-test.beforeEach(async({page})=>{await page.route("https://api.github.com/repos/leweex95/psyche/contents/history.json?*",route=>route.fulfill({status:404,body:"not found"}))});
+test.beforeEach(async({page})=>{await page.route("https://api.github.com/repos/leweex95/psyche/**",async route=>{const url=route.request().url();if(url.includes("/runs?")){await route.fulfill({json:{workflow_runs:[]}});return}await route.fulfill({status:404,body:"not found"})})});
 test("desktop dashboard, import, history and comparison",async({page},info)=>{
  const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
  await page.setViewportSize({width:1440,height:1000});
  await page.goto("./");
- await expect(page.getByRole("heading",{name:"Provider reliability",exact:true})).toBeVisible();
- await expect(page.getByText("EXAMPLE · SYNTHETIC",{exact:true})).toBeVisible();
- await expect(page.getByText("18 / 18",{exact:true})).toBeVisible();
- await expect(page.getByText("80.0%",{exact:true})).toBeVisible();
- await expect(page.getByText("No measured latency in this report.",{exact:false})).toBeVisible();
- await page.screenshot({path:info.outputPath("desktop-example.png"),fullPage:true});
+ await expect(page.getByRole("heading",{name:"Workflow monitoring",exact:true})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"No imported reports"})).toBeVisible();
+ await expect(page.getByText("EXAMPLE · SYNTHETIC",{exact:true})).toHaveCount(0);
+ await expect(page.getByText("18 / 18",{exact:true})).toHaveCount(0);
+ await expect(page.getByRole("button",{name:"Show synthetic example"})).toHaveCount(0);
+ await page.screenshot({path:info.outputPath("desktop-empty.png"),fullPage:true});
  const input=page.locator('input[type="file"]');
  await input.setInputFiles({name:"report.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(fixture("n8n-browser-1760000001000")))});
  await expect(page.getByRole("status").filter({hasText:"Imported 1 report"})).toBeVisible();
@@ -38,10 +38,10 @@ test("desktop dashboard, import, history and comparison",async({page},info)=>{
 });
 test("mobile fits viewport and keeps table scrolling inside panels",async({page},info)=>{
  await page.setViewportSize({width:390,height:844});await page.goto("./");
- await expect(page.getByRole("heading",{name:"Provider reliability",exact:true})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Workflow monitoring",exact:true})).toBeVisible();
  await expect(page.getByRole("button",{name:"Import reports"})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
- await page.screenshot({path:info.outputPath("mobile-example.png"),fullPage:true});
+ await page.screenshot({path:info.outputPath("mobile-empty.png"),fullPage:true});
 });
 
 test("authenticated fixture dispatch, progress and automatic matching report synchronization",async({page},info)=>{
@@ -51,6 +51,7 @@ test("authenticated fixture dispatch, progress and automatic matching report syn
   const req=route.request(),url=req.url();
   const headers={"access-control-allow-origin":"*","access-control-allow-methods":"GET, POST, OPTIONS","access-control-allow-headers":"authorization, content-type, x-github-api-version, accept"};
   if(req.method()==="OPTIONS"){await route.fulfill({status:204,headers});return}
+  if(url.includes("/runs?")){await route.fulfill({headers,json:{workflow_runs:[]}});return}
   if(url.includes("/contents/history.json")){
    expect(req.headers().authorization).toBeUndefined();
    await route.fulfill({status:dispatched?200:404,headers,contentType:"application/json",body:dispatched?JSON.stringify([remote]):"not found"});return;
