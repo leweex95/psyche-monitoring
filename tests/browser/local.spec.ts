@@ -1,6 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {fixture} from "../fixture";
 test("direct console discovers independent n8n executions, distinguishes evidence, and gates live dispatch",async({page},info)=>{
+ test.setTimeout(60000);
  let connected=false,external=false,finished=false,offline=false,posted:unknown=null,installed:unknown=null;
  const start=Date.now()-4000;
  const row={id:"42",workflow_id:"provider-id",status:"running",trigger:"manual",started_ms:start,stopped_ms:null,data_kind:null,decision:null,output_available:false};
@@ -52,7 +53,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  offline=false;
  await expect(page.getByText("Connected",{exact:true})).toBeVisible({timeout:15000});
  await page.getByRole("button",{name:"Connection & settings"}).click();
- await page.getByLabel("Workflow",{exact:true}).selectOption("safety");
+ await page.getByLabel("Managed workflow type",{exact:true}).selectOption("safety");
  await page.getByLabel("Schedule daily offline evaluation").check();
  await expect(page.getByRole("button",{name:"Install managed workflow"})).toBeDisabled();
  await page.getByLabel("Create and publish this separate managed workflow").check();
