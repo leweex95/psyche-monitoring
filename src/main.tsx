@@ -9,6 +9,7 @@ import {connectLocal} from "./local";
 import {WORKFLOWS,emptyObservation,readLocalCatalog,readPublicObservation,type WorkflowId,type WorkflowObservation} from "./catalog";
 import {WorkflowCatalog,LatestExecution} from "./WorkflowCatalog";
 import {SafetyPanel} from "./SafetyPanel";
+import {DirectConsole} from "./DirectConsole";
 import "./style.css";
 
 const palette:Record<string,string>={passed:"#37c69b",failed:"#fa777b",unsupported:"#e9b65f",blocked:"#a98beb",missing:"#788499",executor_error:"#fa777b",indeterminate:"#a98beb"};
@@ -86,6 +87,7 @@ function Dashboard(){
   </aside>
   <main>
    <header className="top"><div><div className="eyebrow top-kicker">ENGINEERING / OBSERVABILITY</div><h1>Workflow monitoring</h1><p className="muted">Actual n8n triggers, execution state and validated outputs.</p></div><div className="actions" hidden={workflow!=="provider-reliability"}><input ref={input} type="file" accept=".json,application/json" multiple hidden onChange={e=>void loadFiles(e.target.files)}/><button className="secondary" onClick={()=>setPasteOpen(v=>!v)} aria-expanded={pasteOpen}>Paste JSON</button><button className="primary" onClick={()=>input.current?.click()}>Import reports</button></div></header>
+   <section className="public-portfolio-notice"><div><strong>Public portfolio / hosted offline demonstration</strong><p>This site does not connect to your local n8n. Use the private monitor for actual instance discovery, manual executions and live provider benchmarks.</p></div><a className="secondary" href="http://127.0.0.1:8765/psyche-monitoring/" target="_blank" rel="noreferrer">Open private console ↗</a></section>
    <div id="workflows"><WorkflowCatalog observations={observations} selected={workflow} onSelect={chooseWorkflow} onRefresh={()=>refreshRef.current()} last={catalogLast} local={privateLocal} authenticated={!!catalogToken} loading={catalogLoading}/></div>
    <div className="selected-workflow-heading"><div className="eyebrow">SELECTED WORKFLOW</div><h2>{WORKFLOWS.find(w=>w.id===workflow)?.name}</h2></div>
    <LatestExecution observation={observation}/>
@@ -139,4 +141,4 @@ function Dashboard(){
   </main>
  </div>
 }
-createRoot(document.getElementById("root")!).render(<React.StrictMode><Dashboard/></React.StrictMode>);
+createRoot(document.getElementById("root")!).render(<React.StrictMode>{isLocalOperator()?<DirectConsole/>:<Dashboard/>}</React.StrictMode>);
