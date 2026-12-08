@@ -5,7 +5,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  let connected=false,external=false,finished=false,offline=false,posted:unknown=null,installed:unknown=null;
  const start=Date.now()-4000;
  let budgetPosted:unknown=null,quoteAllowed=false;
- const budgetState={schema_version:1,currency:"USD",configured:true,catalog:{schema_version:1,effective_at:"2026-01-01T00:00:00Z",rates:[{provider:"deepseek",model:"deepseek-flash",input_usd_per_million:"1",output_usd_per_million:"2"},{provider:"deepseek",model:"deepseek-v4-pro",input_usd_per_million:"1",output_usd_per_million:"2"}]},policy:{schema_version:1,pricing_version:"a".repeat(64),max_run_usd:30,max_daily_reserved_usd:60,upper_bound_tariffs_confirmed:true},utc_day:"2026-12-08",reserved_usd:0};
+ const budgetState={schema_version:1,currency:"USD",configured:true,catalog:{schema_version:1,effective_at:"2026-01-01T00:00:00Z",rates:[{provider:"deepseek",model:"deepseek-flash",input_usd_per_million:"1",output_usd_per_million:"2"},{provider:"deepseek",model:"deepseek-v4-pro",input_usd_per_million:"1",output_usd_per_million:"2"}]},policy:{schema_version:1,pricing_version:"a".repeat(64),max_run_usd:30,max_daily_reserved_usd:60,max_total_reserved_usd:60,upper_bound_tariffs_confirmed:true},utc_day:"2026-12-08",reserved_usd:0,total_reserved_usd:5};
  const row={id:"42",workflow_id:"provider-id",status:"running",trigger:"manual",started_ms:start,stopped_ms:null,data_kind:null,decision:null,output_available:false};
  const ledger={schema_version:1,currency:"USD",pricing_version:"a".repeat(64),pricing_effective_at:"2026-01-01T00:00:00Z",estimated_cost_usd:0.004,actual_cost_usd:null,priced_attempts:1,unpriced_or_indeterminate_attempts:0,coverage:"complete",entries:[{index:0,provider:"deepseek",requested_model:"deepseek-flash",served_model:"deepseek-flash",probe:"generation",status:"passed",logical_calls:1,input_tokens:1000,output_tokens:100,usage_source:"reported",retry_count:0,estimated_cost_usd:0.004,actual_cost_usd:null}]};
  // CI-only authored response, coherent with the actual live provider report schema.
@@ -23,7 +23,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
    if(url.pathname==="/api/direct/operations"){await route.fulfill({json:{schema_version:1,connected:connected&&!offline,last_sync_ms:Date.now(),discovery_limited:false,history_limit:1000,history_at_capacity:false,executions:external?[complete()]:[]}});return}
    if(url.pathname==="/api/direct/budget"){await route.fulfill({json:budgetState});return}
    if(url.pathname==="/api/direct/budget-settings"){budgetPosted=req.postDataJSON();await route.fulfill({json:budgetState});return}
-   if(url.pathname==="/api/direct/budget-quote"){await route.fulfill({json:{schema_version:1,currency:"USD",allowed:quoteAllowed,reason:quoteAllowed?null:"budget_limit_exceeded",reservation_usd:18.878976,daily_reserved_usd:0,max_run_usd:quoteAllowed?30:10,max_daily_reserved_usd:60,pricing_version:"a".repeat(64)}});return}
+   if(url.pathname==="/api/direct/budget-quote"){await route.fulfill({json:{schema_version:1,currency:"USD",allowed:quoteAllowed,reason:quoteAllowed?null:"budget_limit_exceeded",reservation_usd:18.878976,daily_reserved_usd:0,max_run_usd:30,max_daily_reserved_usd:60,total_reserved_usd:5,max_total_reserved_usd:quoteAllowed?60:20,pricing_version:"a".repeat(64)}});return}
    if(url.pathname==="/api/direct/finops"){await route.fulfill({json:{schema_version:1,currency:"USD",connected:connected&&!offline,last_sync_ms:Date.now(),limited:false,runs:finished?[{...complete(),estimated_cost_usd:0.004,actual_cost_usd:null,priced_attempts:1,unpriced_or_indeterminate_attempts:0,coverage:"complete",pricing_version:"a".repeat(64)}]:[]}});return}
    if(url.pathname==="/api/direct/evaluations"){await route.fulfill({json:{schema_version:1,suites:[{id:"retrieval-local",operation:"retrieval",evaluator_version:"synthetic-v1",engine_live_supported:false,monitor_dispatch_supported:false}]}});return}
    if(url.pathname==="/api/direct/history/provider-id"){await route.fulfill({json:external?[complete()]:[]});return}
@@ -93,7 +93,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByRole("button",{name:"Save monetary policy"})).toBeDisabled();
  await page.getByLabel("I confirm these tariffs").check();
  await page.getByRole("button",{name:"Save monetary policy"}).click();
- expect(budgetPosted).toMatchObject({authorized:true,max_run_usd:30,max_daily_reserved_usd:60});
+ expect(budgetPosted).toMatchObject({authorized:true,max_run_usd:30,max_daily_reserved_usd:60,max_total_reserved_usd:60});
  await expect(page.getByText("Budget policy saved.",{exact:false})).toBeVisible();
  await page.screenshot({path:info.outputPath("finops-budget-policy.png"),fullPage:true});
  await page.screenshot({path:info.outputPath("finops-dark.png"),fullPage:true});
@@ -144,4 +144,41 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByLabel("Create and publish this separate managed workflow").check();
  await page.getByRole("button",{name:"Install managed workflow"}).click();
  expect(installed).toEqual({kind:"safety",schedule:true,authorized:true});
+});
+
+
+test("native retrieval workflow shows checkpoint and terminal evidence, and dispatches exact offline mode",async({page},info)=>{
+ test.setTimeout(60000);
+ const start=Date.now()-4000;let connected=false,finished=false,posted:unknown=null;
+ const metric={name:"retrieval_mrr",value:0.6,unit:"ratio",evidence_class:"automated_proxy",status:"measured",aggregation:"mean"};
+ const rid="n8n-retrieval-43-1760000002000";
+ const report=()=>({schema_version:1,workflow_id:"retrieval-local",run_id:rid,mode:"offline_evaluation",execution_status:finished?"completed":"running",decision:finished?"measured":"inconclusive",compatibility_key:"a".repeat(64),dataset_sha256:"b".repeat(64),model:"sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",model_sha256:"c".repeat(64),evaluator_version:"test-v1",case_count:30,counts:{completed:finished?30:1,failed:0,cancelled:0,started:finished?0:1,unobserved:finished?0:28},cases:Array.from({length:30},(_,index)=>({index,status:finished||index===0?"completed":index===1?"started":"unobserved",duration_ms:finished||index===0?4:null,metrics:finished||index===0?[metric]:[]})),metrics:[metric],provider_calls:0,actual_cost_usd:null});
+ const row=()=>({id:"43",workflow_id:"retrieval-id",status:finished?"success":"running",trigger:"manual",started_ms:start,stopped_ms:finished?Date.now():null,data_kind:finished?"offline_evaluation":null,decision:finished?"measured":null,output_available:finished});
+ const snapshot=()=>({connected,endpoint:"http://127.0.0.1:5678",last_sync_ms:connected?Date.now():null,error:null,limited:false,live_enabled:false,workflows:connected?[{id:"retrieval-id",name:"Local retrieval",active:true,kind:"retrieval",managed:true,schedule:false,latest:row()}]:[],alerts:[],launches:[]});
+ await page.route("https://api.github.com/**",()=>{throw Error("Private console must not contact GitHub")});
+ await page.route("http://127.0.0.1:8765/**",async route=>{const req=route.request(),url=new URL(req.url());
+ if(url.pathname==="/api/session"){await route.fulfill({json:{token:"synthetic-session-token-12345678901234567890"}});return}
+ if(url.pathname.startsWith("/api/direct/")){
+ expect(req.headers().authorization).toBe("Bearer synthetic-session-token-12345678901234567890");
+ if(url.pathname.endsWith("/connect")){connected=true;await route.fulfill({json:snapshot()});return}
+ if(url.pathname.endsWith("/state")){await route.fulfill({json:snapshot()});return}
+ if(url.pathname.endsWith("/history/retrieval-id")){await route.fulfill({json:[row()]});return}
+ if(url.pathname.endsWith("/execution/43")){await route.fulfill({json:{...row(),alert:null,detail:{source:"n8n_saved_execution",observed_ms:Date.now(),output_state:finished?"validated":"not_available",nodes:[{id:"start",name:"Plan Local Retrieval",type:"code",status:"finished",started_ms:start,finished_ms:start+5},{id:"eval",name:"Execute Local Retrieval Cases",type:"executeCommand",status:finished?"finished":"running",started_ms:start+5,finished_ms:finished?Date.now():null}],edges:[{from:"start",to:"eval",output:0}],probes:report().cases.map(c=>({index:c.index,profile:"local-retrieval",probe:"Case "+(c.index+1),repetition:1,status:c.status==="started"?"running":c.status})),output:finished?report():null,evaluation_progress:finished?null:report()}}});return}
+ if(url.pathname.endsWith("/launch")){posted=req.postDataJSON();await route.fulfill({status:202,json:{status:"accepted"}});return}
+ await route.fulfill({status:404});return}
+ const response=await route.fetch({url:"http://127.0.0.1:4173"+url.pathname});await route.fulfill({response})});
+ await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
+ await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");await page.getByRole("button",{name:"Connect to n8n"}).click();
+ await expect(page.getByRole("heading",{name:"Observed retrieval checkpoint"})).toBeVisible({timeout:15000});
+ await expect(page.getByRole("heading",{name:"Individual evaluation cases"})).toBeVisible();
+ await expect(page.getByRole("table",{name:"Retrieval aggregate metrics"})).toBeVisible();
+ await page.screenshot({path:info.outputPath("retrieval-checkpoint.png"),fullPage:true});
+ finished=true;
+ await expect(page.getByRole("heading",{name:"Validated local retrieval output"})).toBeVisible({timeout:15000});
+ await page.getByLabel("Inspect retrieval case").selectOption("29");
+ await expect(page.getByText("Case 30 · completed · Duration",{exact:false})).toBeVisible();
+ await page.screenshot({path:info.outputPath("retrieval-result.png"),fullPage:true});
+ await page.getByRole("button",{name:"Run workflow",exact:true}).click();
+ await expect(page.getByText("Actual local embedding retrieval",{exact:false})).toBeVisible();
+ await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"retrieval-id",plan:{mode:"retrieval"}});
 });
