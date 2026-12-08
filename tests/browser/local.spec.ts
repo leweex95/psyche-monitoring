@@ -36,6 +36,18 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByRole("button",{name:"Inspect execution 42"})).toBeVisible({timeout:15000});
  await expect(page.getByRole("button",{name:"Execute Individual Probes · Running"})).toBeVisible();
  expect(posted).toBeNull();
+ await page.getByRole("button",{name:"Overview",exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Operations overview"})).toBeVisible();
+ await expect(page.getByRole("table",{name:"Pipeline activity"})).toBeVisible();
+ await expect(page.getByText("Active:",{exact:false})).toBeVisible();
+ await page.getByRole("table",{name:"Pipeline activity"}).getByRole("button",{name:"Provider reliability"}).click();
+ await page.getByLabel("Search executions").fill("not-an-execution");
+ await expect(page.getByText("No matching observed executions.")).toBeVisible();
+ await page.getByLabel("Search executions").fill("#42");
+ await expect(page.getByRole("button",{name:"Inspect execution 42"})).toBeVisible();
+ await page.getByLabel("Time range").selectOption("1");
+ await expect(page.getByRole("button",{name:"Inspect execution 42"})).toBeVisible();
+ await page.getByRole("button",{name:"Follow latest"}).click();
  finished=true;
  await expect(page.getByRole("heading",{name:"Validated benchmark output"})).toBeVisible({timeout:15000});
  await expect(page.getByText("Fixture · simulated providers",{exact:true}).first()).toBeVisible();
