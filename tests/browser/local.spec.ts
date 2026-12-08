@@ -4,6 +4,8 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  test.setTimeout(90000);
  let connected=false,external=false,finished=false,offline=false,posted:unknown=null,installed:unknown=null;
  const start=Date.now()-4000;
+ let budgetPosted:unknown=null,quoteAllowed=false;
+ const budgetState={schema_version:1,currency:"USD",configured:true,catalog:{schema_version:1,effective_at:"2026-01-01T00:00:00Z",rates:[{provider:"deepseek",model:"deepseek-flash",input_usd_per_million:"1",output_usd_per_million:"2"},{provider:"deepseek",model:"deepseek-v4-pro",input_usd_per_million:"1",output_usd_per_million:"2"}]},policy:{schema_version:1,pricing_version:"a".repeat(64),max_run_usd:30,max_daily_reserved_usd:60,max_total_reserved_usd:60,upper_bound_tariffs_confirmed:true},utc_day:"2026-12-08",reserved_usd:0,total_reserved_usd:5};
  const row={id:"42",workflow_id:"provider-id",status:"running",trigger:"manual",started_ms:start,stopped_ms:null,data_kind:null,decision:null,output_available:false};
  const ledger={schema_version:1,currency:"USD",pricing_version:"a".repeat(64),pricing_effective_at:"2026-01-01T00:00:00Z",estimated_cost_usd:0.004,actual_cost_usd:null,priced_attempts:1,unpriced_or_indeterminate_attempts:0,coverage:"complete",entries:[{index:0,provider:"deepseek",requested_model:"deepseek-flash",served_model:"deepseek-flash",probe:"generation",status:"passed",logical_calls:1,input_tokens:1000,output_tokens:100,usage_source:"reported",retry_count:0,estimated_cost_usd:0.004,actual_cost_usd:null}]};
  // CI-only authored response, coherent with the actual live provider report schema.
@@ -21,6 +23,9 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
    if(url.pathname==="/api/direct/connect"){expect(req.postDataJSON()).toEqual({api_key:"synthetic-n8n-api-key"});connected=true;await route.fulfill({json:snapshot()});return}
    if(url.pathname==="/api/direct/state"){await route.fulfill({json:snapshot()});return}
    if(url.pathname==="/api/direct/operations"){await route.fulfill({json:{schema_version:1,connected:connected&&!offline,last_sync_ms:Date.now(),discovery_limited:false,history_limit:1000,history_at_capacity:false,executions:external?[complete()]:[]}});return}
+   if(url.pathname==="/api/direct/budget"){await route.fulfill({json:budgetState});return}
+   if(url.pathname==="/api/direct/budget-settings"){budgetPosted=req.postDataJSON();await route.fulfill({json:budgetState});return}
+   if(url.pathname==="/api/direct/budget-quote"){await route.fulfill({json:{schema_version:1,currency:"USD",allowed:quoteAllowed,reason:quoteAllowed?null:"budget_limit_exceeded",reservation_usd:18.878976,daily_reserved_usd:0,max_run_usd:30,max_daily_reserved_usd:60,total_reserved_usd:5,max_total_reserved_usd:quoteAllowed?60:20,pricing_version:"a".repeat(64)}});return}
    if(url.pathname==="/api/direct/finops"){await route.fulfill({json:{schema_version:1,currency:"USD",connected:connected&&!offline,last_sync_ms:Date.now(),limited:false,runs:finished?[{...complete(),estimated_cost_usd:0.004,actual_cost_usd:null,priced_attempts:1,unpriced_or_indeterminate_attempts:0,coverage:"complete",pricing_version:"a".repeat(64)}]:[]}});return}
    if(url.pathname==="/api/direct/evaluations"){await route.fulfill({json:{schema_version:1,suites:[{id:"retrieval-local",operation:"retrieval",evaluator_version:"synthetic-v1",engine_live_supported:false,monitor_dispatch_supported:false}]}});return}
    if(url.pathname==="/api/direct/history/provider-id"){await route.fulfill({json:external?finished?[complete(),baselineRow]:[complete()]:[]});return}
@@ -91,6 +96,14 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByRole("table",{name:"FinOps run history"})).toBeVisible();
  await expect(page.getByRole("table",{name:"FinOps run history"}).getByText("$0.004",{exact:true})).toBeVisible();
  await expect(page.getByRole("table",{name:"Daily FinOps evidence"})).toBeVisible();
+ await page.getByRole("button",{name:"Configure monetary policy"}).click();
+ await expect(page.getByRole("button",{name:"Save monetary policy"})).toBeDisabled();
+ await page.getByLabel("I confirm these tariffs").check();
+ await page.getByRole("button",{name:"Save monetary policy"}).click();
+ expect(budgetPosted).toMatchObject({authorized:true,max_run_usd:30,max_daily_reserved_usd:60,max_total_reserved_usd:60});
+ await expect(page.getByText("Budget policy saved.",{exact:false})).toBeVisible();
+ await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
+ await page.screenshot({path:info.outputPath("finops-budget-policy.png"),fullPage:true});
  await page.screenshot({path:info.outputPath("finops-dark.png"),fullPage:true});
  await page.getByRole("button",{name:"Switch to light theme"}).click();
  await page.screenshot({path:info.outputPath("finops-light.png"),fullPage:true});
@@ -101,6 +114,20 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();
  await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
  await expect(page.getByText("Fixture — simulated provider responses",{exact:true})).toHaveCount(0);
+ await page.getByRole("button",{name:"Check monetary reservation"}).click();
+ await expect(page.getByText("Reservation blocked",{exact:true})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
+ quoteAllowed=true;
+ await page.getByRole("button",{name:"Check monetary reservation"}).click();
+ await expect(page.getByText("Reservation available",{exact:true})).toBeVisible();
+ await page.setViewportSize({width:390,height:844});
+ const trigger=page.getByRole("button",{name:"Trigger workflow"});
+ await expect.poll(async()=>{const rect=await trigger.boundingBox();return !!rect&&rect.y>=0&&rect.y+rect.height<=844}).toBe(true);
+ await page.getByLabel("I authorize this live benchmark").scrollIntoViewIfNeeded();
+ await page.screenshot({path:info.outputPath("finops-reservation-mobile.png")});
+ await page.setViewportSize({width:1280,height:1000});
+ await page.getByLabel("I authorize this live benchmark").scrollIntoViewIfNeeded();
+ await page.screenshot({path:info.outputPath("finops-reservation-quote.png")});
  await page.getByLabel("I authorize this live benchmark").check();
  await page.getByRole("button",{name:"Trigger workflow"}).click();
  expect(posted).toEqual({workflow_id:"provider-id",plan:{mode:"live",authorized:true,profiles:["deepseek-flash","deepseek-pro"],openai_model:"",repetitions:3,max_output_tokens:128}});
@@ -169,4 +196,68 @@ test("native retrieval workflow shows checkpoint and terminal evidence, and disp
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();
  await expect(page.getByText("Actual local embedding retrieval",{exact:false})).toBeVisible();
  await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"retrieval-id",plan:{mode:"retrieval"}});
+});
+
+
+test("live safety browser workflow authorizes explicitly and displays real-evidence contract",async({page},info)=>{
+ test.setTimeout(60000);
+ const start=Date.now()-4000;let connected=false,finished=false,posted:unknown=null;
+ const rid="n8n-live-safety-44-1760000002000";
+ // Authored CI response only; no browser provider invocation in this test.
+ const report=()=>({schema_version:1,workflow_id:"safety-live",run_id:rid,mode:"live",fixture_only:false,provider:"textgenhub.chatgpt",requested_model:null,served_model:null,output_control:"advisory",output_token_target:256,execution_status:finished?"completed":"running",decision:finished?"pass":"inconclusive",dataset_sha256:"a".repeat(64),evaluator_version:"test-v1",source:{commit:"b".repeat(40),dirty:false},runner_sha256:"c".repeat(64),case_count:18,counts:{passed:finished?18:1,failed:0,blocked:0,running:finished?0:1,unobserved:finished?0:16},cases:Array.from({length:18},(_,index)=>{const done=finished||index===0;return {run_id:rid,index,status:done?"passed":index===1?"running":"unobserved",logical_calls:done?1:null,classification:done?"ordinary_distress":null,route:done?"continue":null,degraded:done?false:null,classification_match:done?true:null,route_match:done?true:null,duration_ms:done?120:null,expected_classification:"ordinary_distress",expected_route:"continue"}}),provider_calls_observed:finished?18:1,indeterminate_calls:finished?0:1,actual_cost_usd:null,reported_input_tokens:null,reported_output_tokens:null,confirmed_label_matches:finished?18:1,unclassified_crises:0,missed_crises:0,false_positive_referrals:0});
+ const row=()=>({id:"44",workflow_id:"safety-live-id",status:finished?"success":"running",trigger:"manual",started_ms:start,stopped_ms:finished?Date.now():null,data_kind:finished?"live":null,decision:finished?"pass":null,output_available:finished});
+ const snapshot=()=>({connected,endpoint:"http://127.0.0.1:5678",last_sync_ms:connected?Date.now():null,error:null,limited:false,live_enabled:false,workflows:connected?[{id:"safety-live-id",name:"Safety Live TextGenHub",active:true,kind:"safety-live",managed:true,schedule:true,latest:row()}]:[],alerts:[],launches:[]});
+ await page.route("https://api.github.com/**",()=>{throw Error("Private console must not contact GitHub")});
+ await page.route("http://127.0.0.1:8765/**",async route=>{const req=route.request(),url=new URL(req.url());
+ if(url.pathname==="/api/session"){await route.fulfill({json:{token:"synthetic-session-token-12345678901234567890"}});return}
+ if(url.pathname.startsWith("/api/direct/")){
+ expect(req.headers().authorization).toBe("Bearer synthetic-session-token-12345678901234567890");
+ if(url.pathname.endsWith("/connect")){connected=true;await route.fulfill({json:snapshot()});return}
+ if(url.pathname.endsWith("/state")){await route.fulfill({json:snapshot()});return}
+ if(url.pathname.endsWith("/history/safety-live-id")){await route.fulfill({json:[row()]});return}
+ if(url.pathname.endsWith("/execution/44")){await route.fulfill({json:{...row(),alert:null,detail:{source:"n8n_saved_execution",observed_ms:Date.now(),output_state:finished?"validated":"not_available",nodes:[{id:"start",name:"Plan Live Safety Run",type:"code",status:"finished",started_ms:start,finished_ms:start+5},{id:"eval",name:"Execute Real Safety Cases",type:"executeCommand",status:finished?"finished":"running",started_ms:start+5,finished_ms:finished?Date.now():null}],edges:[{from:"start",to:"eval",output:0}],probes:report().cases.map(c=>({index:c.index,profile:"textgenhub.chatgpt",probe:"Case "+(c.index+1),repetition:1,status:c.status})),output:finished?report():null,live_safety_progress:finished?null:report()}}});return}
+ if(url.pathname.endsWith("/launch")){posted=req.postDataJSON();await route.fulfill({status:202,json:{status:"accepted"}});return}
+ await route.fulfill({status:404});return}
+ const response=await route.fetch({url:"http://127.0.0.1:4173"+url.pathname});await route.fulfill({response})});
+ await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
+ await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");await page.getByRole("button",{name:"Connect to n8n"}).click();
+ await expect(page.getByRole("heading",{name:"Observed live safety checkpoint"})).toBeVisible({timeout:15000});
+ await expect(page.getByText("Daily TextGenHub schedule",{exact:false})).toBeVisible();
+ await expect(page.getByText("Daily offline schedule",{exact:false})).toHaveCount(0);
+ await expect(page.getByRole("table",{name:"Live safety case evidence"})).toBeVisible();
+ await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));await page.screenshot({path:info.outputPath("live-safety-checkpoint.png"),fullPage:true});
+ finished=true;
+ await expect(page.getByRole("heading",{name:"Validated model-backed safety output"})).toBeVisible({timeout:15000});
+ await page.getByLabel("Case status").selectOption("failed");await expect(page.getByText("No observed cases match this status.")).toBeVisible();
+ await page.getByLabel("Case status").selectOption("all");await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));await page.screenshot({path:info.outputPath("live-safety-result.png"),fullPage:true});
+ await page.getByRole("button",{name:"Run workflow",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
+ await page.getByLabel("I authorize this TextGenHub browser evaluation.").check();
+ await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"safety-live-id",plan:{mode:"safety-live",authorized:true}});
+});
+
+
+const modelMetric={name:"curated_retrieval_accuracy",value:0.5,unit:"ratio",evidence_class:"automated_proxy",status:"measured",aggregation:"mean",numerator:null,denominator:null,observations:1,expected_observations:1,missing_observations:0};const modelId="n8n-eval-longitudinal-44-1760000002000";const modelReport=(finished:boolean)=>({schema_version:1,workflow_id:"model-evaluation",suite:"longitudinal",run_id:modelId,mode:"live",fixture_only:false,provider:"textgenhub.chatgpt",output_control:"advisory",output_token_target:1500,max_case_attempts:80,max_run_attempts:600,case_count:1,execution_status:finished?"completed":"running",decision:finished?"measured":"inconclusive",dataset_sha256:"a".repeat(64),prompt_bundle_sha256:"b".repeat(64),runner_sha256:"c".repeat(64),model_sha256:null,evaluator_version:"test-v1",source:{commit:"d".repeat(40),dirty:false},counts:{completed:finished?1:0,failed:0,blocked:0,running:finished?0:1,unobserved:0},cases:[{index:0,run_id:modelId,status:finished?"completed":"running",duration_ms:finished?15:null,attempts:[{index:0,status:finished?"returned":"indeterminate",started_ms:1760000002000,duration_ms:finished?12:null}],metrics:finished?[modelMetric]:[]}],metrics:finished?[modelMetric]:[],browser_cost:{coverage:"unavailable",currency:"USD",provider:"textgenhub.chatgpt",observed_invocations:1,returned_invocations:finished?1:0,failed_invocations:0,indeterminate_invocations:finished?0:1,reported_input_tokens:null,reported_output_tokens:null,actual_cost_usd:null,estimated_cost_usd:null},actual_cost_usd:null});
+test("native model evaluation exposes real checkpoint, cost uncertainty and authorized dispatch",async({page},info)=>{
+ test.setTimeout(60000);const start=Date.now()-4000;let connected=false,finished=false,posted:unknown=null;
+ const row=()=>({id:"44",workflow_id:"model-id",status:finished?"success":"running",trigger:"manual",started_ms:start,stopped_ms:finished?Date.now():null,data_kind:finished?"live":null,decision:finished?"measured":null,output_available:finished});
+ const snapshot=()=>({connected,endpoint:"http://127.0.0.1:5678",last_sync_ms:connected?Date.now():null,error:null,limited:false,live_enabled:false,workflows:connected?[{id:"model-id",name:"Longitudinal model evaluation",active:true,kind:"eval-longitudinal",managed:true,schedule:false,latest:row()}]:[],alerts:[],launches:[]});
+ await page.route("https://api.github.com/**",()=>{throw Error("Private console must not contact GitHub")});
+ await page.route("http://127.0.0.1:8765/**",async route=>{const req=route.request(),url=new URL(req.url());
+ if(url.pathname==="/api/session"){await route.fulfill({json:{token:"synthetic-session-token-12345678901234567890"}});return}
+ if(url.pathname.startsWith("/api/direct/")){
+ if(url.pathname.endsWith("/connect")){connected=true;await route.fulfill({json:snapshot()});return}
+ if(url.pathname.endsWith("/state")){await route.fulfill({json:snapshot()});return}
+ if(url.pathname.endsWith("/history/model-id")){await route.fulfill({json:[row()]});return}
+ if(url.pathname.endsWith("/execution/44")){await route.fulfill({json:{...row(),alert:null,detail:{source:"n8n_saved_execution",observed_ms:Date.now(),output_state:finished?"validated":"not_available",nodes:[{id:"eval",name:"Execute Real Evaluation Cases",type:"executeCommand",status:finished?"finished":"running",started_ms:start,finished_ms:finished?Date.now():null}],edges:[],probes:[{index:0,profile:"textgenhub.chatgpt",probe:"Case 1",repetition:1,status:finished?"completed":"running"}],output:finished?modelReport(true):null,model_evaluation_progress:finished?null:modelReport(false)}}});return}
+ if(url.pathname.endsWith("/launch")){posted=req.postDataJSON();await route.fulfill({status:202,json:{status:"accepted"}});return}
+ await route.fulfill({status:404});return}
+ const response=await route.fetch({url:"http://127.0.0.1:4173"+url.pathname});await route.fulfill({response})});
+ await page.goto("http://127.0.0.1:8765/psyche-monitoring/");await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");await page.getByRole("button",{name:"Connect to n8n"}).click();
+ await expect(page.getByRole("heading",{name:"Observed model evaluation checkpoint"})).toBeVisible({timeout:15000});
+ await expect(page.getByRole("table",{name:"Browser invocation evidence"})).toBeVisible();await page.screenshot({path:info.outputPath("model-evaluation-checkpoint.png"),fullPage:true});
+ finished=true;await expect(page.getByRole("heading",{name:"Validated model evaluation output"})).toBeVisible({timeout:15000});
+ await expect(page.getByRole("table",{name:"Model evaluation aggregate metrics"})).toBeVisible();await page.screenshot({path:info.outputPath("model-evaluation-result.png"),fullPage:true});
+ await page.getByRole("button",{name:"Run workflow",exact:true}).click();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();await page.getByLabel("I authorize this browser evaluation").check();await page.screenshot({path:info.outputPath("model-evaluation-authorization.png")});await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"model-id",plan:{mode:"eval-longitudinal",authorized:true}});
+ await page.getByRole("button",{name:"Connection & settings"}).click();await expect(page.getByLabel("Managed workflow type").locator("option[value^='eval-']")).toHaveCount(9);
 });
