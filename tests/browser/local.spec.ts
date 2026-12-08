@@ -228,3 +228,29 @@ test("live safety browser workflow authorizes explicitly and displays real-evide
  await page.getByLabel("I authorize this TextGenHub browser evaluation.").check();
  await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"safety-live-id",plan:{mode:"safety-live",authorized:true}});
 });
+
+
+const modelMetric={name:"curated_retrieval_accuracy",value:0.5,unit:"ratio",evidence_class:"automated_proxy",status:"measured",aggregation:"mean",numerator:null,denominator:null,observations:1,expected_observations:1,missing_observations:0};const modelId="n8n-eval-longitudinal-44-1760000002000";const modelReport=(finished:boolean)=>({schema_version:1,workflow_id:"model-evaluation",suite:"longitudinal",run_id:modelId,mode:"live",fixture_only:false,provider:"textgenhub.chatgpt",output_control:"advisory",output_token_target:1500,max_case_attempts:80,max_run_attempts:600,case_count:1,execution_status:finished?"completed":"running",decision:finished?"measured":"inconclusive",dataset_sha256:"a".repeat(64),prompt_bundle_sha256:"b".repeat(64),runner_sha256:"c".repeat(64),model_sha256:null,evaluator_version:"test-v1",source:{commit:"d".repeat(40),dirty:false},counts:{completed:finished?1:0,failed:0,blocked:0,running:finished?0:1,unobserved:0},cases:[{index:0,run_id:modelId,status:finished?"completed":"running",duration_ms:finished?15:null,attempts:[{index:0,status:finished?"returned":"indeterminate",started_ms:1760000002000,duration_ms:finished?12:null}],metrics:finished?[modelMetric]:[]}],metrics:finished?[modelMetric]:[],browser_cost:{coverage:"unavailable",currency:"USD",provider:"textgenhub.chatgpt",observed_invocations:1,returned_invocations:finished?1:0,failed_invocations:0,indeterminate_invocations:finished?0:1,reported_input_tokens:null,reported_output_tokens:null,actual_cost_usd:null,estimated_cost_usd:null},actual_cost_usd:null});
+test("native model evaluation exposes real checkpoint, cost uncertainty and authorized dispatch",async({page},info)=>{
+ test.setTimeout(60000);const start=Date.now()-4000;let connected=false,finished=false,posted:unknown=null;
+ const row=()=>({id:"44",workflow_id:"model-id",status:finished?"success":"running",trigger:"manual",started_ms:start,stopped_ms:finished?Date.now():null,data_kind:finished?"live":null,decision:finished?"measured":null,output_available:finished});
+ const snapshot=()=>({connected,endpoint:"http://127.0.0.1:5678",last_sync_ms:connected?Date.now():null,error:null,limited:false,live_enabled:false,workflows:connected?[{id:"model-id",name:"Longitudinal model evaluation",active:true,kind:"eval-longitudinal",managed:true,schedule:false,latest:row()}]:[],alerts:[],launches:[]});
+ await page.route("https://api.github.com/**",()=>{throw Error("Private console must not contact GitHub")});
+ await page.route("http://127.0.0.1:8765/**",async route=>{const req=route.request(),url=new URL(req.url());
+ if(url.pathname==="/api/session"){await route.fulfill({json:{token:"synthetic-session-token-12345678901234567890"}});return}
+ if(url.pathname.startsWith("/api/direct/")){
+ if(url.pathname.endsWith("/connect")){connected=true;await route.fulfill({json:snapshot()});return}
+ if(url.pathname.endsWith("/state")){await route.fulfill({json:snapshot()});return}
+ if(url.pathname.endsWith("/history/model-id")){await route.fulfill({json:[row()]});return}
+ if(url.pathname.endsWith("/execution/44")){await route.fulfill({json:{...row(),alert:null,detail:{source:"n8n_saved_execution",observed_ms:Date.now(),output_state:finished?"validated":"not_available",nodes:[{id:"eval",name:"Execute Real Evaluation Cases",type:"executeCommand",status:finished?"finished":"running",started_ms:start,finished_ms:finished?Date.now():null}],edges:[],probes:[{index:0,profile:"textgenhub.chatgpt",probe:"Case 1",repetition:1,status:finished?"completed":"running"}],output:finished?modelReport(true):null,model_evaluation_progress:finished?null:modelReport(false)}}});return}
+ if(url.pathname.endsWith("/launch")){posted=req.postDataJSON();await route.fulfill({status:202,json:{status:"accepted"}});return}
+ await route.fulfill({status:404});return}
+ const response=await route.fetch({url:"http://127.0.0.1:4173"+url.pathname});await route.fulfill({response})});
+ await page.goto("http://127.0.0.1:8765/psyche-monitoring/");await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");await page.getByRole("button",{name:"Connect to n8n"}).click();
+ await expect(page.getByRole("heading",{name:"Observed model evaluation checkpoint"})).toBeVisible({timeout:15000});
+ await expect(page.getByRole("table",{name:"Browser invocation evidence"})).toBeVisible();await page.screenshot({path:info.outputPath("model-evaluation-checkpoint.png"),fullPage:true});
+ finished=true;await expect(page.getByRole("heading",{name:"Validated model evaluation output"})).toBeVisible({timeout:15000});
+ await expect(page.getByRole("table",{name:"Model evaluation aggregate metrics"})).toBeVisible();await page.screenshot({path:info.outputPath("model-evaluation-result.png"),fullPage:true});
+ await page.getByRole("button",{name:"Run workflow",exact:true}).click();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();await page.getByLabel("I authorize this browser evaluation").check();await page.screenshot({path:info.outputPath("model-evaluation-authorization.png")});await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"model-id",plan:{mode:"eval-longitudinal",authorized:true}});
+ await page.getByRole("button",{name:"Connection & settings"}).click();await expect(page.getByLabel("Managed workflow type").locator("option[value^='eval-']")).toHaveCount(9);
+});

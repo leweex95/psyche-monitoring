@@ -2,7 +2,7 @@
 export type Coverage="complete"|"partial"|"unavailable";
 export interface FinOpsEntry {index:number;provider:string;requested_model:string|null;served_model:string|null;probe:string;status:string;logical_calls:number|null;input_tokens:number|null;output_tokens:number|null;usage_source:string;retry_count:number|null;estimated_cost_usd:number|null;actual_cost_usd:null}
 export interface FinOpsLedger {schema_version:1;currency:"USD";pricing_version:string|null;pricing_effective_at:string|null;estimated_cost_usd:number|null;actual_cost_usd:null;priced_attempts:number;unpriced_or_indeterminate_attempts:number;coverage:Coverage;entries:FinOpsEntry[]}
-export interface FinOpsRun {id:string;workflow_id:string;started_ms:number|null;stopped_ms:number|null;status:string;estimated_cost_usd:number|null;actual_cost_usd:null;priced_attempts:number|null;unpriced_or_indeterminate_attempts:number|null;coverage:Coverage;pricing_version:string|null}
+export interface FinOpsRun {data_kind:"live"|"offline_evaluation"|null;output_available:boolean;id:string;workflow_id:string;started_ms:number|null;stopped_ms:number|null;status:string;estimated_cost_usd:number|null;actual_cost_usd:null;priced_attempts:number|null;unpriced_or_indeterminate_attempts:number|null;coverage:Coverage;pricing_version:string|null}
 export interface FinOpsHistory {schema_version:1;currency:"USD";connected:boolean;last_sync_ms:number|null;limited:boolean;runs:FinOpsRun[]}
 const require=(ok:unknown)=>{if(!ok)throw Error("Invalid FinOps evidence")};
 function object(v:unknown){require(v&&typeof v==="object"&&!Array.isArray(v));return v as Record<string,unknown>}
@@ -30,9 +30,9 @@ export function parseFinOpsLedger(v:unknown):FinOpsLedger{
  return {...b,schema_version:1,currency:"USD",pricing_effective_at:effective,priced_attempts:priced.length,unpriced_or_indeterminate_attempts:unknown,entries};
 }
 export function parseFinOpsHistory(v:unknown):FinOpsHistory{
- const o=object(v);require(o.schema_version===1&&o.currency==="USD");const runs=array(o.runs,1000).map(raw=>{const r=object(raw),b=base(r);require(r.data_kind==="live"&&r.output_available===true);const priced=nullable(r.priced_attempts,true),unknown=nullable(r.unpriced_or_indeterminate_attempts,true);
+ const o=object(v);require(o.schema_version===1&&o.currency==="USD");const runs=array(o.runs,1000).map(raw=>{const r=object(raw),b=base(r);require(r.data_kind===null||r.data_kind==="live"||r.data_kind==="offline_evaluation");const output_available=bool(r.output_available);const data_kind=r.data_kind as FinOpsRun["data_kind"];require(output_available?data_kind!==null:data_kind===null);require(b.estimated_cost_usd===null||output_available&&data_kind==="live");const priced=nullable(r.priced_attempts,true),unknown=nullable(r.unpriced_or_indeterminate_attempts,true);
  require((priced===null)===(unknown===null));require(priced===null?b.coverage==="unavailable"&&b.estimated_cost_usd===null:b.coverage===expectedCoverage(priced,unknown!)&&(priced>0)===(b.estimated_cost_usd!==null));require(b.estimated_cost_usd===null||b.pricing_version!==null);
- return {...b,id:string(r.id,/^[0-9]{1,20}$/),workflow_id:string(r.workflow_id,ident),status:string(r.status,/^(new|running|waiting|success|error|canceled|crashed|unknown)$/),started_ms:nullable(r.started_ms,true),stopped_ms:nullable(r.stopped_ms,true),priced_attempts:priced,unpriced_or_indeterminate_attempts:unknown};});
+ return {...b,data_kind,output_available,id:string(r.id,/^[0-9]{1,20}$/),workflow_id:string(r.workflow_id,ident),status:string(r.status,/^(new|running|waiting|success|error|canceled|crashed|unknown)$/),started_ms:nullable(r.started_ms,true),stopped_ms:nullable(r.stopped_ms,true),priced_attempts:priced,unpriced_or_indeterminate_attempts:unknown};});
  require(new Set(runs.map(r=>r.id)).size===runs.length);
  return {schema_version:1,currency:"USD",connected:bool(o.connected),last_sync_ms:nullable(o.last_sync_ms,true),limited:bool(o.limited),runs};
 }

@@ -1,12 +1,14 @@
+import {parseLiveSafety,type LiveSafetyReport} from "./liveSafety";
 import {parseReport,type Report} from "./report";
 import {parseSafety,type SafetyReport} from "./safety";
 import type {TraceNode,TraceEdge,TraceProbe} from "./telemetry";
 import {parseFinOpsHistory} from "./finops";
 import {parseRetrieval,type RetrievalReport} from "./retrieval";
-import {parseLiveSafety,type LiveSafetyReport} from "./liveSafety";
+
+import {isModelKind,parseModelEvaluation,type ModelKind,type ModelEvaluation} from "./modelEvaluation";
 
 export type DataKind="fixture"|"offline_evaluation"|"live";
-export type WorkflowKind="provider"|"safety"|"retrieval"|"safety-live";
+export type WorkflowKind="provider"|"safety"|"retrieval"|"safety-live"|ModelKind;
 export interface Execution {id:string;workflow_id:string;status:string;trigger:string;started_ms:number|null;stopped_ms:number|null;data_kind:DataKind|null;decision:string|null;output_available:boolean}
 export interface Workflow {id:string;name:string;active:boolean;kind:WorkflowKind|null;managed:boolean;schedule:boolean;latest:Execution|null}
 export interface Alert extends Execution {alert:{kind:string;message:string}}
@@ -14,11 +16,11 @@ export interface Launch {workflow_id:string;mode:string;created_ms:number;status
 export interface Snapshot {connected:boolean;endpoint:string;last_sync_ms:number|null;error:string|null;limited:boolean;live_enabled:boolean;workflows:Workflow[];alerts:Alert[];launches:Launch[]}
 export interface OperationsData {schema_version:1;connected:boolean;last_sync_ms:number|null;discovery_limited:boolean;history_limit:number;history_at_capacity:boolean;executions:Execution[]}
 export interface EvaluationSuite {id:string;operation:string;evaluator_version:string;engine_live_supported:boolean;monitor_dispatch_supported:boolean}
-export type Output=Report|SafetyReport|RetrievalReport|LiveSafetyReport;
-export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[];source:string;observed_ms:number;output_state:string;output:Output|null;evaluation_progress?:RetrievalReport|null;live_safety_progress?:LiveSafetyReport|null}
+export type Output=Report|SafetyReport|RetrievalReport|LiveSafetyReport|ModelEvaluation;
+export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[];source:string;observed_ms:number;output_state:string;output:Output|null;evaluation_progress?:RetrievalReport|null;model_evaluation_progress?:ModelEvaluation|null;live_safety_progress?:LiveSafetyReport|null}
 export interface Inspection extends Omit<Execution,"data_kind"|"decision"|"output_available">{detail:Detail|null;alert:{kind:string;message:string}|null}
 export type LivePlan={mode:"live";authorized:true;profiles:string[];openai_model:string;repetitions:number;max_output_tokens:number};
-export type LaunchPlan={mode:"safety"|"retrieval"}|{mode:"safety-live";authorized:true}|LivePlan;
+export type LaunchPlan={mode:"safety"|"retrieval"}|LivePlan|{mode:ModelKind|"safety-live";authorized:true};
 const idPattern=/^[A-Za-z0-9_-]{1,96}$/;
 const statusSet=new Set(["new","running","waiting","success","error","canceled","crashed","unknown"]);
 const triggerSet=new Set(["cli","error","integrated","internal","manual","retry","trigger","webhook","evaluation","chat","unknown"]);
@@ -44,7 +46,7 @@ function execution(v:unknown):Execution{
 function alert(v:unknown){const o=obj(v);return {kind:str(o.kind),message:str(o.message,300)}}
 export function parseSnapshot(v:unknown):Snapshot{
  const o=obj(v);const endpoint=str(o.endpoint);require(/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(endpoint),"Invalid loopback endpoint");
- const workflows=arr(o.workflows,500).map(v=>{const w=obj(v);const kind=optional(w.kind);require(kind===null||kind==="provider"||kind==="safety"||kind==="retrieval"||kind==="safety-live","Invalid workflow type");
+ const workflows=arr(o.workflows,500).map(v=>{const w=obj(v);const kind=optional(w.kind);require(kind===null||kind==="provider"||kind==="safety"||kind==="retrieval"||kind==="safety-live"||isModelKind(kind),"Invalid workflow type");
  const latest=w.latest===null?null:execution(w.latest);
  const result:Workflow={id:id(w.id),name:str(w.name),active:bool(w.active),kind:kind as WorkflowKind|null,managed:bool(w.managed),schedule:bool(w.schedule),latest:latest?.data_kind==="fixture"?null:latest};
  require(!result.latest||result.latest.workflow_id===result.id,"Latest execution mismatch");return result});
@@ -63,11 +65,11 @@ export function parseInspection(v:unknown,expected:string):Inspection{
  const probes=arr(d.probes??[],120).map((v,i)=>{const p=obj(v);require(p.index===i&&typeof p.repetition==="number"&&Number.isInteger(p.repetition)&&p.repetition>=1&&p.repetition<=40,"Invalid probe identity");
  const status=str(p.status);require(["unobserved","running","passed","completed","failed","unsupported","blocked","executor_error","indeterminate","missing"].includes(status),"Invalid probe status");return {index:i,profile:str(p.profile),probe:str(p.probe),repetition:p.repetition as number,status}});
  const source=str(d.source);require(["n8n_saved_execution","n8n_event_bus_and_saved_execution","n8n_event_bus","n8n_metadata_only"].includes(source),"Invalid telemetry provenance");
- const raw=d.output;const output=raw===null?null:obj(raw).workflow_id==="safety-degraded"?parseSafety(raw):obj(raw).workflow_id==="retrieval-local"?parseRetrieval(raw,row.id):obj(raw).workflow_id==="safety-live"?parseLiveSafety(raw,row.id):parseReport(raw);
- const progress=d.evaluation_progress==null?null:parseRetrieval(d.evaluation_progress,row.id,false);const liveProgress=d.live_safety_progress==null?null:parseLiveSafety(d.live_safety_progress,row.id,false);require(!(progress&&liveProgress)&&(!(progress||liveProgress)||output===null),"Checkpoint cannot replace validated output");
+ const raw=d.output;const output=raw===null?null:obj(raw).workflow_id==="safety-degraded"?parseSafety(raw):obj(raw).workflow_id==="retrieval-local"?parseRetrieval(raw,row.id):obj(raw).workflow_id==="model-evaluation"?parseModelEvaluation(raw,row.id):obj(raw).workflow_id==="safety-live"?parseLiveSafety(raw,row.id):parseReport(raw);
+ const progress=d.evaluation_progress==null?null:parseRetrieval(d.evaluation_progress,row.id,false);const modelProgress=d.model_evaluation_progress==null?null:parseModelEvaluation(d.model_evaluation_progress,row.id,false);const liveProgress=d.live_safety_progress==null?null:parseLiveSafety(d.live_safety_progress,row.id,false);const checkpoints=[progress,modelProgress,liveProgress].filter(v=>v!==null);require(checkpoints.length<=1&&(!checkpoints.length||output===null),"Conflicting checkpoints or validated output");
  require(!output||"workflow_id" in output||!output.fixture_only,"CI fixture evidence is not operational");
- if(output){const prefix="workflow_id" in output?output.workflow_id==="retrieval-local"?"n8n-retrieval-":output.workflow_id==="safety-live"?"n8n-live-safety-":"n8n-safety-":"n8n-";require(new RegExp("^"+prefix+row.id+"-\\d{13}$").test(output.run_id),"Output belongs to a different execution");}
- return {...row,alert:o.alert===null?null:alert(o.alert),detail:{nodes,edges,probes,source,observed_ms:time(d.observed_ms)!,output_state:str(d.output_state),output,evaluation_progress:progress,live_safety_progress:liveProgress}};
+ if(output){const prefix="workflow_id" in output?output.workflow_id==="retrieval-local"?"n8n-retrieval-":output.workflow_id==="model-evaluation"?"n8n-eval-"+output.suite+"-":output.workflow_id==="safety-live"?"n8n-live-safety-":"n8n-safety-":"n8n-";require(new RegExp("^"+prefix+row.id+"-\\d{13}$").test(output.run_id),"Output belongs to a different execution");}
+ return {...row,alert:o.alert===null?null:alert(o.alert),detail:{nodes,edges,probes,source,observed_ms:time(d.observed_ms)!,output_state:str(d.output_state),output,evaluation_progress:progress,model_evaluation_progress:modelProgress,live_safety_progress:liveProgress}};
 }
 export function parseOperations(v:unknown):OperationsData{
  const o=obj(v);require(o.schema_version===1,"Unsupported operations contract");
