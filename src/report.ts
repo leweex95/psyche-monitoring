@@ -1,3 +1,4 @@
+import {parseFinOpsLedger,type FinOpsLedger} from "./finops.ts";
 // Browser-only projection of the n8n provider benchmark schema. Do not retain arbitrary fields.
 export type Mode = "fixture" | "live";
 export type Counts = Record<string, number>;
@@ -19,7 +20,7 @@ export interface Report {
   groups: Group[]; comparison: {baseline_run_id: string | null; regressions: string[]; missing_evidence: string[]};
   workflow_transport: {expected: number; observed: number; errors: number; statuses: Counts} | null;
   source: {commit: string; dirty: boolean}; contract: {probe_version: string; mode: Mode; repetitions: number; timeout_seconds: number; max_output_tokens: number};
-  attention_required: boolean; latency_method: string; runner_sha256: string;
+  attention_required: boolean; latency_method: string; runner_sha256: string; finops?: FinOpsLedger|null;
 }
 type Obj = Record<string, unknown>;
 function obj(x: unknown, name: string): Obj {
@@ -67,12 +68,15 @@ export function parseReport(x: unknown): Report {
   const groups=r.groups.map(group), planned=num(r.planned_probes,"planned probes"), status_counts=counts(r.status_counts,"status counts");
   if(planned<1||planned>120||groups.reduce((a,g)=>a+g.planned,0)!==planned||Object.values(status_counts).reduce((a,b)=>a+b,0)!==planned) throw Error("Inconsistent probe totals");
   if(new Set(groups.map(g=>JSON.stringify([g.profile_id,g.probe]))).size!==groups.length) throw Error("Duplicate groups");
+  if(mode==="live"&&groups.some(g=>!["deepseek","openai","vio","textgenhub.chatgpt"].includes(g.provider)||/^fixture(?:-|$)/i.test(g.profile_id)||/^fixture(?:-|$)/i.test(g.requested_model??""))) throw Error("Fixture identities are not live evidence");
   const t=r.workflow_transport == null ? null : obj(r.workflow_transport,"transport");
   const transport=t?{expected:num(t.expected,"expected"),observed:num(t.observed,"observed"),errors:num(t.errors,"transport errors"),statuses:counts(t.statuses,"transport statuses")}:null;
   if(transport && (transport.expected!==planned || transport.observed>planned)) throw Error("Inconsistent transport totals");
   const calls=num(r.logical_calls_observed,"logical calls"), cost=nullable(r.actual_cost_usd,"cost");
+  if(groups.reduce((sum,g)=>sum+g.logical_calls_observed,0)!==calls)throw Error("Inconsistent observed call totals");
   if(mode==="fixture" && (calls!==0 || cost!==null || groups.some(g=>g.logical_calls_observed!==0 || g.latency_samples!==0 || g.ttft_samples!==0 || g.latency_p50_ms!==null || g.latency_p95_ms!==null || g.ttft_p50_ms!==null || g.ttft_p95_ms!==null || g.actual_cost_usd!==null))) throw Error("Fixture contains live measurement claims");
-  return {schema_version:1,run_id:str(r.run_id,"run ID"),mode,fixture_only:mode==="fixture",execution_status:str(r.execution_status,"execution status"),decision:str(r.decision,"decision"),planned_probes:planned,status_counts,logical_calls_observed:calls,indeterminate_call_count:num(r.indeterminate_call_count,"indeterminate calls"),actual_cost_usd:cost,groups,comparison:{baseline_run_id:nullableString(cmp.baseline_run_id,"baseline"),regressions:strings(cmp.regressions,"regressions"),missing_evidence:strings(cmp.missing_evidence,"missing evidence")},workflow_transport:transport,source:{commit:str(s.commit,"commit"),dirty:bool(s.dirty,"dirty")},contract:{probe_version:str(c.probe_version,"probe version"),mode,repetitions:num(c.repetitions,"repetitions"),timeout_seconds:num(c.timeout_seconds,"timeout"),max_output_tokens:num(c.max_output_tokens,"max tokens")},attention_required:typeof r.attention_required==="boolean"?r.attention_required:mode==="fixture"||r.decision!=="pass",latency_method:str(r.latency_method,"latency method"),runner_sha256:str(r.runner_sha256,"runner hash")};
+  const finops=r.finops==null?null:parseFinOpsLedger(r.finops);if(finops&&(mode!=="live"||finops.entries.length!==calls+num(r.indeterminate_call_count,"indeterminate calls")))throw Error("FinOps attempt count mismatch");
+  return {finops,schema_version:1,run_id:str(r.run_id,"run ID"),mode,fixture_only:mode==="fixture",execution_status:str(r.execution_status,"execution status"),decision:str(r.decision,"decision"),planned_probes:planned,status_counts,logical_calls_observed:calls,indeterminate_call_count:num(r.indeterminate_call_count,"indeterminate calls"),actual_cost_usd:cost,groups,comparison:{baseline_run_id:nullableString(cmp.baseline_run_id,"baseline"),regressions:strings(cmp.regressions,"regressions"),missing_evidence:strings(cmp.missing_evidence,"missing evidence")},workflow_transport:transport,source:{commit:str(s.commit,"commit"),dirty:bool(s.dirty,"dirty")},contract:{probe_version:str(c.probe_version,"probe version"),mode,repetitions:num(c.repetitions,"repetitions"),timeout_seconds:num(c.timeout_seconds,"timeout"),max_output_tokens:num(c.max_output_tokens,"max tokens")},attention_required:typeof r.attention_required==="boolean"?r.attention_required:mode==="fixture"||r.decision!=="pass",latency_method:str(r.latency_method,"latency method"),runner_sha256:str(r.runner_sha256,"runner hash")};
 }
 export function parseImport(raw: string): Report[] {
   if(raw.length>2_000_000) throw Error("Report exceeds 2 MB limit");

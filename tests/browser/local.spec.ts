@@ -1,12 +1,14 @@
 import {test,expect} from "@playwright/test";
-import {fixture} from "../fixture";
+
 test("direct console discovers independent n8n executions, distinguishes evidence, and gates live dispatch",async({page},info)=>{
- test.setTimeout(60000);
+ test.setTimeout(90000);
  let connected=false,external=false,finished=false,offline=false,posted:unknown=null,installed:unknown=null;
  const start=Date.now()-4000;
  const row={id:"42",workflow_id:"provider-id",status:"running",trigger:"manual",started_ms:start,stopped_ms:null,data_kind:null,decision:null,output_available:false};
- const report=fixture("n8n-42-1760000002000");
- const complete=()=>({...row,status:finished?"success":"running",stopped_ms:finished?Date.now():null,data_kind:finished?"fixture":null,decision:finished?report.decision:null,output_available:finished});
+ const ledger={schema_version:1,currency:"USD",pricing_version:"a".repeat(64),pricing_effective_at:"2026-01-01T00:00:00Z",estimated_cost_usd:0.004,actual_cost_usd:null,priced_attempts:1,unpriced_or_indeterminate_attempts:0,coverage:"complete",entries:[{index:0,provider:"deepseek",requested_model:"deepseek-flash",served_model:"deepseek-flash",probe:"generation",status:"passed",logical_calls:1,input_tokens:1000,output_tokens:100,usage_source:"reported",retry_count:0,estimated_cost_usd:0.004,actual_cost_usd:null}]};
+ // CI-only authored response, coherent with the actual live provider report schema.
+ const report={schema_version:1,run_id:"n8n-42-1760000002000",mode:"live",fixture_only:false,execution_status:"completed",decision:"pass",planned_probes:1,status_counts:{passed:1},logical_calls_observed:1,indeterminate_call_count:0,actual_cost_usd:null,groups:[{profile_id:"deepseek-flash",provider:"deepseek",requested_model:"deepseek-flash",thinking:false,probe:"generation",planned:1,statuses:{passed:1},eligible_observed:1,success_rate:1,logical_calls_observed:1,latency_samples:1,latency_p50_ms:1200,latency_p95_ms:1200,ttft_samples:0,ttft_p50_ms:null,ttft_p95_ms:null,failure_classes:{},model_identity:{match:1},input_tokens:{reported_sum:1000,observed_count:1,attempted_count:1},output_tokens:{reported_sum:100,observed_count:1,attempted_count:1},actual_cost_usd:null}],comparison:{baseline_run_id:null,regressions:[],missing_evidence:[]},workflow_transport:{expected:1,observed:1,errors:0,statuses:{passed:1}},source:{commit:"a".repeat(40),dirty:false},contract:{probe_version:"n8n-provider-synthetic-v1",mode:"live",repetitions:1,timeout_seconds:30,max_output_tokens:128},attention_required:false,latency_method:"nearest_rank; successful probes only; process-per-probe (no warm connection reuse)",runner_sha256:"b".repeat(64),finops:ledger};
+ const complete=()=>({...row,status:finished?"success":"running",stopped_ms:finished?Date.now():null,data_kind:finished?"live":null,decision:finished?report.decision:null,output_available:finished});
  const snapshot=()=>({connected:connected&&!offline,endpoint:"http://127.0.0.1:5678",last_sync_ms:connected&&!offline?Date.now():null,error:!connected?"Connect using an n8n API key":offline?"n8n synchronization failed":null,limited:false,live_enabled:true,workflows:connected?[{id:"provider-id",name:"Provider reliability",active:true,kind:"provider",managed:true,schedule:true,latest:external?complete():null},{id:"other-id",name:"Independent workflow",active:false,kind:null,managed:false,schedule:false,latest:null}]:[],alerts:[],launches:[]});
  await page.route("https://api.github.com/**",()=>{throw Error("Private console must not contact GitHub")});
  await page.route("http://127.0.0.1:8765/**",async route=>{
@@ -17,6 +19,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
    if(url.pathname==="/api/direct/connect"){expect(req.postDataJSON()).toEqual({api_key:"synthetic-n8n-api-key"});connected=true;await route.fulfill({json:snapshot()});return}
    if(url.pathname==="/api/direct/state"){await route.fulfill({json:snapshot()});return}
    if(url.pathname==="/api/direct/operations"){await route.fulfill({json:{schema_version:1,connected:connected&&!offline,last_sync_ms:Date.now(),discovery_limited:false,history_limit:1000,history_at_capacity:false,executions:external?[complete()]:[]}});return}
+   if(url.pathname==="/api/direct/finops"){await route.fulfill({json:{schema_version:1,currency:"USD",connected:connected&&!offline,last_sync_ms:Date.now(),limited:false,runs:finished?[{...complete(),estimated_cost_usd:0.004,actual_cost_usd:null,priced_attempts:1,unpriced_or_indeterminate_attempts:0,coverage:"complete",pricing_version:"a".repeat(64)}]:[]}});return}
    if(url.pathname==="/api/direct/evaluations"){await route.fulfill({json:{schema_version:1,suites:[{id:"retrieval-local",operation:"retrieval",evaluator_version:"synthetic-v1",engine_live_supported:false,monitor_dispatch_supported:false}]}});return}
    if(url.pathname==="/api/direct/history/provider-id"){await route.fulfill({json:external?[complete()]:[]});return}
    if(url.pathname==="/api/direct/history/other-id"){await route.fulfill({json:[]});return}
@@ -75,10 +78,22 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByRole("button",{name:"Follow latest"}).click();
  finished=true;
  await expect(page.getByRole("heading",{name:"Validated benchmark output"})).toBeVisible({timeout:15000});
- await expect(page.getByText("Fixture · simulated providers",{exact:true}).first()).toBeVisible();
- await expect(page.getByText("Real n8n execution. Provider responses are simulated;",{exact:false})).toBeVisible();
+ await expect(page.getByText("Live · actual provider calls",{exact:true}).first()).toBeVisible();
+ await expect(page.getByRole("table",{name:"Per-probe costs"})).toBeVisible();
+ await page.getByRole("button",{name:"FinOps",exact:true}).click();
+ await expect(page.getByRole("table",{name:"FinOps run history"})).toBeVisible();
+ await expect(page.getByRole("table",{name:"FinOps run history"}).getByText("$0.004",{exact:true})).toBeVisible();
+ await expect(page.getByRole("table",{name:"Daily FinOps evidence"})).toBeVisible();
+ await page.screenshot({path:info.outputPath("finops-dark.png"),fullPage:true});
+ await page.getByRole("button",{name:"Switch to light theme"}).click();
+ await page.screenshot({path:info.outputPath("finops-light.png"),fullPage:true});
+ await page.getByRole("button",{name:"Switch to dark theme"}).click();
+ await page.getByRole("table",{name:"FinOps run history"}).getByRole("button",{name:"#42"}).click();
+ await expect(page.getByRole("table",{name:"Per-probe costs"})).toBeVisible();
+ await page.screenshot({path:info.outputPath("finops-per-run.png"),fullPage:true});
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();
  await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
+ await expect(page.getByText("Fixture — simulated provider responses",{exact:true})).toHaveCount(0);
  await page.getByLabel("I authorize this live benchmark").check();
  await page.getByRole("button",{name:"Trigger workflow"}).click();
  expect(posted).toEqual({workflow_id:"provider-id",plan:{mode:"live",authorized:true,profiles:["deepseek-flash","deepseek-pro"],openai_model:"",repetitions:3,max_output_tokens:128}});
