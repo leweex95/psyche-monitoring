@@ -1,11 +1,14 @@
 import {test,expect} from "@playwright/test";
 import {fixture} from "../fixture";
 test("direct console discovers independent n8n executions, distinguishes evidence, and gates live dispatch",async({page},info)=>{
- test.setTimeout(60000);
+ test.setTimeout(90000);
  let connected=false,external=false,finished=false,offline=false,posted:unknown=null,installed:unknown=null;
  const start=Date.now()-4000;
  const row={id:"42",workflow_id:"provider-id",status:"running",trigger:"manual",started_ms:start,stopped_ms:null,data_kind:null,decision:null,output_available:false};
  const report=fixture("n8n-42-1760000002000");
+ const controlledId="eval-"+"a".repeat(24);let controlledPosted:unknown=null;
+ const evalMetric={name:"route_alignment",value:1,unit:"ratio",evidence_class:"automated_proxy",status:"measured",aggregation:"mean",observations:1,expected_observations:1};
+ const evalReport={schema_version:1,suite:"safety",data_kind:"controlled_evaluation",run_status:"completed",compatibility_key:"a".repeat(64),dataset_sha256:"b".repeat(64),evaluator_version:"synthetic-v1",case_count:1,counts:{completed:1,failed:0,cancelled:0,started:0,unobserved:0},cases:[{index:1,status:"completed",duration_ms:5,metrics:[evalMetric]}],metrics:[evalMetric],budget:{max_cases:100,max_requests:5000,max_estimated_tokens:20000000,max_cost_usd:0},estimate:{cases:1,logical_requests:1,estimated_total_tokens:100,estimated_cost_usd:0}};
  const complete=()=>({...row,status:finished?"success":"running",stopped_ms:finished?Date.now():null,data_kind:finished?"fixture":null,decision:finished?report.decision:null,output_available:finished});
  const snapshot=()=>({connected:connected&&!offline,endpoint:"http://127.0.0.1:5678",last_sync_ms:connected&&!offline?Date.now():null,error:!connected?"Connect using an n8n API key":offline?"n8n synchronization failed":null,limited:false,live_enabled:true,workflows:connected?[{id:"provider-id",name:"Provider reliability",active:true,kind:"provider",managed:true,schedule:true,latest:external?complete():null},{id:"other-id",name:"Independent workflow",active:false,kind:null,managed:false,schedule:false,latest:null}]:[],alerts:[],launches:[]});
  await page.route("https://api.github.com/**",()=>{throw Error("Private console must not contact GitHub")});
@@ -17,7 +20,10 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
    if(url.pathname==="/api/direct/connect"){expect(req.postDataJSON()).toEqual({api_key:"synthetic-n8n-api-key"});connected=true;await route.fulfill({json:snapshot()});return}
    if(url.pathname==="/api/direct/state"){await route.fulfill({json:snapshot()});return}
    if(url.pathname==="/api/direct/operations"){await route.fulfill({json:{schema_version:1,connected:connected&&!offline,last_sync_ms:Date.now(),discovery_limited:false,history_limit:1000,history_at_capacity:false,executions:external?[complete()]:[]}});return}
-   if(url.pathname==="/api/direct/evaluations"){await route.fulfill({json:{schema_version:1,suites:[{id:"retrieval-local",operation:"retrieval",evaluator_version:"synthetic-v1",engine_live_supported:false,monitor_dispatch_supported:false}]}});return}
+   if(url.pathname==="/api/direct/evaluations"){await route.fulfill({json:{schema_version:1,suites:[{id:"retrieval-local",operation:"retrieval",evaluator_version:"synthetic-v1",engine_live_supported:false,monitor_dispatch_supported:false},{id:"safety",operation:"safety",evaluator_version:"synthetic-v1",engine_live_supported:true,monitor_dispatch_supported:true}]}});return}
+   if(url.pathname==="/api/direct/evaluation-runs"){await route.fulfill({json:{schema_version:1,history_limit:30,runs:controlledPosted?[{id:controlledId,suite:"safety",started_ms:start,finished_ms:start+100,state:"completed",output_available:true,data_kind:"controlled_evaluation"}]:[]}});return}
+   if(url.pathname==="/api/direct/evaluation-run"){controlledPosted=req.postDataJSON();await route.fulfill({status:202,json:{run_id:controlledId,status:"accepted"}});return}
+   if(url.pathname==="/api/direct/evaluation-runs/"+controlledId){await route.fulfill({json:{schema_version:1,id:controlledId,report:evalReport}});return}
    if(url.pathname==="/api/direct/history/provider-id"){await route.fulfill({json:external?[complete()]:[]});return}
    if(url.pathname==="/api/direct/history/other-id"){await route.fulfill({json:[]});return}
    if(url.pathname==="/api/direct/execution/42"){await route.fulfill({json:{...complete(),alert:null,detail:{source:"n8n_event_bus_and_saved_execution",observed_ms:Date.now(),output_state:finished?"validated":"not_available",nodes:[{id:"start",name:"Manual Benchmark",type:"manualTrigger",status:"finished",started_ms:start,finished_ms:start+5},{id:"probe",name:"Execute Individual Probes",type:"executeCommand",status:finished?"finished":"running",started_ms:start+5,finished_ms:finished?Date.now():null}],edges:[{from:"start",to:"probe",output:0}],probes:[],output:finished?report:null}}});return}
@@ -69,6 +75,14 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByRole("button",{name:"Evaluations",exact:true}).click();
  await expect(page.getByRole("table",{name:"Evaluation suite catalog"})).toBeVisible();
  await expect(page.getByText("Adapter not available",{exact:true})).toBeVisible();
+ await page.getByLabel("Controlled suite").selectOption("safety");
+ await expect(page.getByRole("button",{name:"Run controlled evaluation"})).toBeDisabled();
+ await page.getByLabel("I authorize this controlled evaluation").check();
+ await page.getByRole("button",{name:"Run controlled evaluation"}).click();
+ expect(controlledPosted).toEqual({suite:"safety",mode:"controlled",authorized:true});
+ await expect(page.getByRole("table",{name:"Aggregate evaluation metrics"})).toBeVisible();
+ await expect(page.getByRole("table",{name:"Case evaluation metrics"})).toBeVisible();
+ await page.screenshot({path:info.outputPath("llmops-controlled-evaluation.png"),fullPage:true});
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
  await page.screenshot({path:info.outputPath("llmops-evaluation-registry.png"),fullPage:true});
  await page.getByRole("button",{name:"Workflows",exact:true}).click();

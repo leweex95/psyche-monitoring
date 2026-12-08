@@ -1,6 +1,7 @@
 import {useEffect,useState} from "react";
 import type {DirectClient,OperationsData,Snapshot,EvaluationSuite} from "./direct";
 import {filterExecutions,paginate,observedDailyHistory} from "./operations";
+import {ControlledEvaluations} from "./ControlledEvaluations";
 
 const format=(ms:number|null)=>ms===null?"Not observed":new Date(ms).toLocaleString();
 const pretty=(s:string)=>s.replaceAll("_"," ");
@@ -50,7 +51,7 @@ export function GlobalOperations({client,snapshot,connected,onOpen}:{client:Dire
 export function EvaluationCatalog({client}:{client:DirectClient}){
  const [suites,setSuites]=useState<EvaluationSuite[]|null>(null);const [error,setError]=useState("");
  useEffect(()=>{let stopped=false;client.evaluations().then(rows=>{if(!stopped)setSuites(rows)}).catch(e=>{if(!stopped)setError(e instanceof Error?e.message:"Evaluation catalog unavailable")});return()=>{stopped=true}},[client]);
- return <section className="panel"><h2>Registered evaluation suites</h2><p className="muted small">Engine capabilities, not installed n8n workflows or observed results. Live capability never grants execution authorization.</p>
- {error?<p role="alert" className="direct-notice">Catalog unavailable. Update the local monitoring backend if this persists. {error}</p>:suites===null?<p className="direct-empty muted">Loading registered suites…</p>:suites.length?<div className="table-scroll"><table aria-label="Evaluation suite catalog"><thead><tr><th>Suite</th><th>Operation</th><th>Evaluator version</th><th>Engine live support</th><th>Monitoring dispatch</th></tr></thead><tbody>{suites.map(s=><tr key={s.id}><th>{s.id}</th><td>{s.operation}</td><td>{s.evaluator_version}</td><td>{s.engine_live_supported?"Supported; requires separate authorization":"Not supported"}</td><td>{s.monitor_dispatch_supported?"Registered adapter":"Adapter not available"}</td></tr>)}</tbody></table></div>:<p className="direct-empty muted">No registered suites returned.</p>}
- <p className="muted small">The existing native safety and provider evaluations remain accessible through Workflows. Additional suite execution and result adapters are not yet available here.</p></section>;
+ return <><section className="panel"><h2>Registered evaluation suites</h2><p className="muted small">Engine capabilities, not installed n8n workflows or observed results. Live capability never grants execution authorization.</p>
+ {error?<p role="alert" className="direct-notice">Catalog unavailable. Update the local monitoring backend if this persists. {error}</p>:suites===null?<p className="direct-empty muted">Loading registered suites…</p>:suites.length?<div className="table-scroll"><table aria-label="Evaluation suite catalog"><thead><tr><th>Suite</th><th>Operation</th><th>Evaluator version</th><th>Engine live support</th><th>Monitoring dispatch</th></tr></thead><tbody>{suites.map(s=><tr key={s.id}><th>{s.id}</th><td>{s.operation}</td><td>{s.evaluator_version}</td><td>{s.engine_live_supported?"Supported; requires separate authorization":"Not supported"}</td><td>{s.monitor_dispatch_supported?"Controlled adapter":"Adapter not available"}</td></tr>)}</tbody></table></div>:<p className="direct-empty muted">No registered suites returned.</p>}
+ <p className="muted small">The existing native safety and provider evaluations remain accessible through Workflows. Controlled suite runs are a separate execution source.</p></section><ControlledEvaluations client={client} suites={suites}/></>;
 }

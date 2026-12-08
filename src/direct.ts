@@ -1,6 +1,7 @@
 import {parseReport,type Report} from "./report";
 import {parseSafety,type SafetyReport} from "./safety";
 import type {TraceNode,TraceEdge,TraceProbe} from "./telemetry";
+import {parseControlledHistory,parseControlledDetail,controlledId} from "./controlled";
 
 export type DataKind="fixture"|"offline_evaluation"|"live";
 export type WorkflowKind="provider"|"safety";
@@ -91,6 +92,9 @@ export class DirectClient{
  async state(){return parseSnapshot(await this.request("state"))}
  async operations(){return parseOperations(await this.request("operations"))}
  async evaluations(){return parseEvaluationCatalog(await this.request("evaluations"))}
+ async controlledHistory(){return parseControlledHistory(await this.request("evaluation-runs"))}
+ async controlledDetail(runId:string){return parseControlledDetail(await this.request("evaluation-runs/"+controlledId(runId)),runId)}
+ async startControlled(suite:string){const result=obj(await this.request("evaluation-run",{suite:id(suite),mode:"controlled",authorized:true}));require(result.status==="accepted","Invalid dispatch response");return controlledId(result.run_id)}
  async connect(key:string){return parseSnapshot(await this.request("connect",{api_key:key}))}
  async disconnect(){return parseSnapshot(await this.request("disconnect",{}))}
  async refresh(){return parseSnapshot(await this.request("refresh",{}))}
