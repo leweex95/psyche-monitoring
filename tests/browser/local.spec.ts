@@ -4,6 +4,8 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  test.setTimeout(90000);
  let connected=false,external=false,finished=false,offline=false,posted:unknown=null,installed:unknown=null;
  const start=Date.now()-4000;
+ let budgetPosted:unknown=null,quoteAllowed=false;
+ const budgetState={schema_version:1,currency:"USD",configured:true,catalog:{schema_version:1,effective_at:"2026-01-01T00:00:00Z",rates:[{provider:"deepseek",model:"deepseek-flash",input_usd_per_million:"1",output_usd_per_million:"2"},{provider:"deepseek",model:"deepseek-v4-pro",input_usd_per_million:"1",output_usd_per_million:"2"}]},policy:{schema_version:1,pricing_version:"a".repeat(64),max_run_usd:30,max_daily_reserved_usd:60,upper_bound_tariffs_confirmed:true},utc_day:"2026-12-08",reserved_usd:0};
  const row={id:"42",workflow_id:"provider-id",status:"running",trigger:"manual",started_ms:start,stopped_ms:null,data_kind:null,decision:null,output_available:false};
  const ledger={schema_version:1,currency:"USD",pricing_version:"a".repeat(64),pricing_effective_at:"2026-01-01T00:00:00Z",estimated_cost_usd:0.004,actual_cost_usd:null,priced_attempts:1,unpriced_or_indeterminate_attempts:0,coverage:"complete",entries:[{index:0,provider:"deepseek",requested_model:"deepseek-flash",served_model:"deepseek-flash",probe:"generation",status:"passed",logical_calls:1,input_tokens:1000,output_tokens:100,usage_source:"reported",retry_count:0,estimated_cost_usd:0.004,actual_cost_usd:null}]};
  // CI-only authored response, coherent with the actual live provider report schema.
@@ -19,6 +21,9 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
    if(url.pathname==="/api/direct/connect"){expect(req.postDataJSON()).toEqual({api_key:"synthetic-n8n-api-key"});connected=true;await route.fulfill({json:snapshot()});return}
    if(url.pathname==="/api/direct/state"){await route.fulfill({json:snapshot()});return}
    if(url.pathname==="/api/direct/operations"){await route.fulfill({json:{schema_version:1,connected:connected&&!offline,last_sync_ms:Date.now(),discovery_limited:false,history_limit:1000,history_at_capacity:false,executions:external?[complete()]:[]}});return}
+   if(url.pathname==="/api/direct/budget"){await route.fulfill({json:budgetState});return}
+   if(url.pathname==="/api/direct/budget-settings"){budgetPosted=req.postDataJSON();await route.fulfill({json:budgetState});return}
+   if(url.pathname==="/api/direct/budget-quote"){await route.fulfill({json:{schema_version:1,currency:"USD",allowed:quoteAllowed,reason:quoteAllowed?null:"budget_limit_exceeded",reservation_usd:18.878976,daily_reserved_usd:0,max_run_usd:quoteAllowed?30:10,max_daily_reserved_usd:60,pricing_version:"a".repeat(64)}});return}
    if(url.pathname==="/api/direct/finops"){await route.fulfill({json:{schema_version:1,currency:"USD",connected:connected&&!offline,last_sync_ms:Date.now(),limited:false,runs:finished?[{...complete(),estimated_cost_usd:0.004,actual_cost_usd:null,priced_attempts:1,unpriced_or_indeterminate_attempts:0,coverage:"complete",pricing_version:"a".repeat(64)}]:[]}});return}
    if(url.pathname==="/api/direct/evaluations"){await route.fulfill({json:{schema_version:1,suites:[{id:"retrieval-local",operation:"retrieval",evaluator_version:"synthetic-v1",engine_live_supported:false,monitor_dispatch_supported:false}]}});return}
    if(url.pathname==="/api/direct/history/provider-id"){await route.fulfill({json:external?[complete()]:[]});return}
@@ -84,6 +89,13 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByRole("table",{name:"FinOps run history"})).toBeVisible();
  await expect(page.getByRole("table",{name:"FinOps run history"}).getByText("$0.004",{exact:true})).toBeVisible();
  await expect(page.getByRole("table",{name:"Daily FinOps evidence"})).toBeVisible();
+ await page.getByRole("button",{name:"Configure monetary policy"}).click();
+ await expect(page.getByRole("button",{name:"Save monetary policy"})).toBeDisabled();
+ await page.getByLabel("I confirm these tariffs").check();
+ await page.getByRole("button",{name:"Save monetary policy"}).click();
+ expect(budgetPosted).toMatchObject({authorized:true,max_run_usd:30,max_daily_reserved_usd:60});
+ await expect(page.getByText("Budget policy saved.",{exact:false})).toBeVisible();
+ await page.screenshot({path:info.outputPath("finops-budget-policy.png"),fullPage:true});
  await page.screenshot({path:info.outputPath("finops-dark.png"),fullPage:true});
  await page.getByRole("button",{name:"Switch to light theme"}).click();
  await page.screenshot({path:info.outputPath("finops-light.png"),fullPage:true});
@@ -94,6 +106,13 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();
  await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
  await expect(page.getByText("Fixture — simulated provider responses",{exact:true})).toHaveCount(0);
+ await page.getByRole("button",{name:"Check monetary reservation"}).click();
+ await expect(page.getByText("Reservation blocked",{exact:true})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
+ quoteAllowed=true;
+ await page.getByRole("button",{name:"Check monetary reservation"}).click();
+ await expect(page.getByText("Reservation available",{exact:true})).toBeVisible();
+ await page.screenshot({path:info.outputPath("finops-reservation-quote.png"),fullPage:true});
  await page.getByLabel("I authorize this live benchmark").check();
  await page.getByRole("button",{name:"Trigger workflow"}).click();
  expect(posted).toEqual({workflow_id:"provider-id",plan:{mode:"live",authorized:true,profiles:["deepseek-flash","deepseek-pro"],openai_model:"",repetitions:3,max_output_tokens:128}});
