@@ -95,6 +95,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByRole("button",{name:"Save monetary policy"}).click();
  expect(budgetPosted).toMatchObject({authorized:true,max_run_usd:30,max_daily_reserved_usd:60,max_total_reserved_usd:60});
  await expect(page.getByText("Budget policy saved.",{exact:false})).toBeVisible();
+ await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
  await page.screenshot({path:info.outputPath("finops-budget-policy.png"),fullPage:true});
  await page.screenshot({path:info.outputPath("finops-dark.png"),fullPage:true});
  await page.getByRole("button",{name:"Switch to light theme"}).click();
@@ -112,7 +113,14 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  quoteAllowed=true;
  await page.getByRole("button",{name:"Check monetary reservation"}).click();
  await expect(page.getByText("Reservation available",{exact:true})).toBeVisible();
- await page.screenshot({path:info.outputPath("finops-reservation-quote.png"),fullPage:true});
+ await page.setViewportSize({width:390,height:844});
+ const trigger=page.getByRole("button",{name:"Trigger workflow"});
+ await expect.poll(async()=>{const rect=await trigger.boundingBox();return !!rect&&rect.y>=0&&rect.y+rect.height<=844}).toBe(true);
+ await page.getByLabel("I authorize this live benchmark").scrollIntoViewIfNeeded();
+ await page.screenshot({path:info.outputPath("finops-reservation-mobile.png")});
+ await page.setViewportSize({width:1280,height:1000});
+ await page.getByLabel("I authorize this live benchmark").scrollIntoViewIfNeeded();
+ await page.screenshot({path:info.outputPath("finops-reservation-quote.png")});
  await page.getByLabel("I authorize this live benchmark").check();
  await page.getByRole("button",{name:"Trigger workflow"}).click();
  expect(posted).toEqual({workflow_id:"provider-id",plan:{mode:"live",authorized:true,profiles:["deepseek-flash","deepseek-pro"],openai_model:"",repetitions:3,max_output_tokens:128}});
