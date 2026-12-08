@@ -4,7 +4,7 @@ import {filterExecutions,paginate,observedDailyHistory} from "./operations";
 
 const format=(ms:number|null)=>ms===null?"Not observed":new Date(ms).toLocaleString();
 const pretty=(s:string)=>s.replaceAll("_"," ");
-const states=["new","running","waiting","success","error","canceled","crashed","unknown","fixture","offline_evaluation","live","unavailable"];
+const states=["new","running","waiting","success","error","canceled","crashed","unknown","offline_evaluation","live","unavailable"];
 
 export function GlobalOperations({client,snapshot,connected,onOpen}:{client:DirectClient;snapshot:Snapshot|null;connected:boolean;onOpen:(wid:string,eid?:string)=>void}){
  const [data,setData]=useState<OperationsData|null>(null);

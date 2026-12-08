@@ -1,6 +1,7 @@
 import {parseReport,type Report} from "./report";
 import {parseSafety,type SafetyReport} from "./safety";
 import type {TraceNode,TraceEdge,TraceProbe} from "./telemetry";
+import {parseFinOpsHistory} from "./finops";
 
 export type DataKind="fixture"|"offline_evaluation"|"live";
 export type WorkflowKind="provider"|"safety";
@@ -15,7 +16,7 @@ export type Output=Report|SafetyReport;
 export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[];source:string;observed_ms:number;output_state:string;output:Output|null}
 export interface Inspection extends Omit<Execution,"data_kind"|"decision"|"output_available">{detail:Detail|null;alert:{kind:string;message:string}|null}
 export type LivePlan={mode:"live";authorized:true;profiles:string[];openai_model:string;repetitions:number;max_output_tokens:number};
-export type LaunchPlan={mode:"fixture"|"safety"}|LivePlan;
+export type LaunchPlan={mode:"safety"}|LivePlan;
 const idPattern=/^[A-Za-z0-9_-]{1,96}$/;
 const statusSet=new Set(["new","running","waiting","success","error","canceled","crashed","unknown"]);
 const triggerSet=new Set(["cli","error","integrated","internal","manual","retry","trigger","webhook","evaluation","chat","unknown"]);
@@ -42,12 +43,13 @@ function alert(v:unknown){const o=obj(v);return {kind:str(o.kind),message:str(o.
 export function parseSnapshot(v:unknown):Snapshot{
  const o=obj(v);const endpoint=str(o.endpoint);require(/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(endpoint),"Invalid loopback endpoint");
  const workflows=arr(o.workflows,500).map(v=>{const w=obj(v);const kind=optional(w.kind);require(kind===null||kind==="provider"||kind==="safety","Invalid workflow type");
- const result:Workflow={id:id(w.id),name:str(w.name),active:bool(w.active),kind:kind as WorkflowKind|null,managed:bool(w.managed),schedule:bool(w.schedule),latest:w.latest===null?null:execution(w.latest)};
+ const latest=w.latest===null?null:execution(w.latest);
+ const result:Workflow={id:id(w.id),name:str(w.name),active:bool(w.active),kind:kind as WorkflowKind|null,managed:bool(w.managed),schedule:bool(w.schedule),latest:latest?.data_kind==="fixture"?null:latest};
  require(!result.latest||result.latest.workflow_id===result.id,"Latest execution mismatch");return result});
  require(new Set(workflows.map(w=>w.id)).size===workflows.length,"Duplicate workflow");
  const launches=arr(o.launches,50).map(v=>{const l=obj(v);return {workflow_id:id(l.workflow_id),mode:str(l.mode),created_ms:time(l.created_ms)!,status:str(l.status),execution_id:l.execution_id===null?null:eid(l.execution_id)}});
- return {connected:bool(o.connected),endpoint,last_sync_ms:time(o.last_sync_ms),error:optional(o.error),limited:bool(o.limited),live_enabled:bool(o.live_enabled),workflows,launches,
- alerts:arr(o.alerts,100).map(v=>{const a=obj(v);return {...execution(a),alert:alert(a.alert)}})};
+ return {connected:bool(o.connected),endpoint,last_sync_ms:time(o.last_sync_ms),error:optional(o.error),limited:bool(o.limited),live_enabled:bool(o.live_enabled),workflows,launches:launches.filter(l=>l.mode!=="fixture"),
+ alerts:arr(o.alerts,100).map(v=>{const a=obj(v);return {...execution(a),alert:alert(a.alert)}}).filter(a=>a.data_kind!=="fixture")};
 }
 export function parseInspection(v:unknown,expected:string):Inspection{
  const o=obj(v), row=base(o);require(row.id===expected,"Execution detail mismatch");
@@ -60,6 +62,7 @@ export function parseInspection(v:unknown,expected:string):Inspection{
  const status=str(p.status);require(["unobserved","running","passed","failed","unsupported","blocked","executor_error","indeterminate","missing"].includes(status),"Invalid probe status");return {index:i,profile:str(p.profile),probe:str(p.probe),repetition:p.repetition as number,status}});
  const source=str(d.source);require(["n8n_saved_execution","n8n_event_bus_and_saved_execution","n8n_event_bus","n8n_metadata_only"].includes(source),"Invalid telemetry provenance");
  const raw=d.output;const output=raw===null?null:obj(raw).workflow_id==="safety-degraded"?parseSafety(raw):parseReport(raw);
+ require(!output||"workflow_id" in output||!output.fixture_only,"CI fixture evidence is not operational");
  if(output){const prefix="workflow_id" in output?"n8n-safety-":"n8n-";require(new RegExp("^"+prefix+row.id+"-\\d{13}$").test(output.run_id),"Output belongs to a different execution");}
  return {...row,alert:o.alert===null?null:alert(o.alert),detail:{nodes,edges,probes,source,observed_ms:time(d.observed_ms)!,output_state:str(d.output_state),output}};
 }
@@ -67,7 +70,7 @@ export function parseOperations(v:unknown):OperationsData{
  const o=obj(v);require(o.schema_version===1,"Unsupported operations contract");
  const limit=o.history_limit;require(typeof limit==="number"&&Number.isInteger(limit)&&limit>0&&limit<=1000,"Invalid history limit");
  const executions=arr(o.executions,limit as number).map(execution);require(new Set(executions.map(e=>e.id)).size===executions.length,"Duplicate execution");
- return {schema_version:1,connected:bool(o.connected),last_sync_ms:time(o.last_sync_ms),discovery_limited:bool(o.discovery_limited),history_limit:limit as number,history_at_capacity:bool(o.history_at_capacity),executions};
+ return {schema_version:1,connected:bool(o.connected),last_sync_ms:time(o.last_sync_ms),discovery_limited:bool(o.discovery_limited),history_limit:limit as number,history_at_capacity:bool(o.history_at_capacity),executions:executions.filter(e=>e.data_kind!=="fixture")};
 }
 export function parseEvaluationCatalog(v:unknown):EvaluationSuite[]{
  const o=obj(v);require(o.schema_version===1,"Unsupported evaluation catalog contract");
@@ -91,10 +94,11 @@ export class DirectClient{
  async state(){return parseSnapshot(await this.request("state"))}
  async operations(){return parseOperations(await this.request("operations"))}
  async evaluations(){return parseEvaluationCatalog(await this.request("evaluations"))}
+ async finops(){return parseFinOpsHistory(await this.request("finops"))}
  async connect(key:string){return parseSnapshot(await this.request("connect",{api_key:key}))}
  async disconnect(){return parseSnapshot(await this.request("disconnect",{}))}
  async refresh(){return parseSnapshot(await this.request("refresh",{}))}
- async history(wid:string){return arr(await this.request("history/"+id(wid)),1000).map(execution).filter(e=>e.workflow_id===wid)}
+ async history(wid:string){return arr(await this.request("history/"+id(wid)),1000).map(execution).filter(e=>e.workflow_id===wid&&e.data_kind!=="fixture")}
  async inspect(executionId:string){return parseInspection(await this.request("execution/"+eid(executionId)),executionId)}
  async install(kind:WorkflowKind,schedule:boolean){return obj(await this.request("install",{kind,schedule,authorized:true}))}
  async launch(wid:string,plan:LaunchPlan){return obj(await this.request("launch",{workflow_id:id(wid),plan}))}
