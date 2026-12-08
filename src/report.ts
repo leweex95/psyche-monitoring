@@ -106,3 +106,16 @@ export function compatible(a:Report,b:Report):boolean{
   const groups=(r:Report)=>r.groups.map(g=>JSON.stringify([g.profile_id,g.provider,g.requested_model,g.thinking,g.probe,g.planned])).sort();
   return JSON.stringify(a.contract)===JSON.stringify(b.contract)&&JSON.stringify(groups(a))===JSON.stringify(groups(b))&&a.runner_sha256===b.runner_sha256;
 }
+
+
+export interface CostComparison {baseline_usd:number;current_usd:number;delta_usd:number;delta_percent:number|null;matched_probes:number;pricing_version:string}
+export function compareRunCost(current:Report,baseline:Report):CostComparison|null{
+ if([current,baseline].some(r=>r.mode!=="live"||r.fixture_only||r.execution_status!=="completed"||r.indeterminate_call_count!==0||r.logical_calls_observed!==r.planned_probes||r.status_counts.passed!==r.planned_probes)||!compatible(current,baseline)||current.planned_probes!==baseline.planned_probes||!current.planned_probes||! /^[a-f0-9]{64}$/.test(current.runner_sha256))return null;
+ const a=current.finops,b=baseline.finops,n=current.planned_probes;
+ if(!a||!b||a.coverage!=="complete"||b.coverage!=="complete"||a.priced_attempts!==n||b.priced_attempts!==n||a.unpriced_or_indeterminate_attempts!==0||b.unpriced_or_indeterminate_attempts!==0||!a.pricing_version||a.pricing_version!==b.pricing_version||a.pricing_effective_at!==b.pricing_effective_at||a.estimated_cost_usd===null||b.estimated_cost_usd===null)return null;
+ const ordered=(l:FinOpsLedger)=>[...l.entries].sort((a,b)=>a.index-b.index);
+ const x=ordered(a),y=ordered(b);
+ if(x.length!==n||y.length!==n||x.some((e,i)=>e.index!==i||y[i].index!==i||e.status!=="passed"||y[i].status!=="passed"||e.estimated_cost_usd===null||y[i].estimated_cost_usd===null||e.logical_calls!==1||y[i].logical_calls!==1||e.retry_count!==0||y[i].retry_count!==0||e.usage_source!=="reported"||y[i].usage_source!=="reported"||!e.requested_model||!e.served_model||e.requested_model!==y[i].requested_model||e.served_model!==y[i].served_model||e.provider!==y[i].provider||e.probe!==y[i].probe))return null;
+ const delta=a.estimated_cost_usd-b.estimated_cost_usd;
+ return {baseline_usd:b.estimated_cost_usd,current_usd:a.estimated_cost_usd,delta_usd:delta,delta_percent:b.estimated_cost_usd===0?null:100*delta/b.estimated_cost_usd,matched_probes:n,pricing_version:a.pricing_version};
+}
