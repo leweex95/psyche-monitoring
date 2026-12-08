@@ -7,7 +7,7 @@ import type {Trace} from "./telemetry";
 import type {WorkflowObservation} from "./catalog";
 import {isSafety} from "./catalog";
 const pretty=(v:string)=>v.replaceAll("_"," ");
-function SafetyOutput({report}:{report:SafetyReport}){
+export function SafetyOutput({report}:{report:SafetyReport}){
  const [selected,setSelected]=useState(report.modes[0].mode);
  const detail=report.modes.find(m=>m.mode===selected)??report.modes[0];
  const total=(key:"degraded_cases"|"missed_crises"|"false_positive_referrals")=>report.modes.reduce((s,m)=>s+m[key],0);

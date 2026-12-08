@@ -1,0 +1,86 @@
+import {parseReport,type Report} from "./report";
+import {parseSafety,type SafetyReport} from "./safety";
+import type {TraceNode,TraceEdge,TraceProbe} from "./telemetry";
+
+export type DataKind="fixture"|"offline_evaluation"|"live";
+export type WorkflowKind="provider"|"safety";
+export interface Execution {id:string;workflow_id:string;status:string;trigger:string;started_ms:number|null;stopped_ms:number|null;data_kind:DataKind|null;decision:string|null;output_available:boolean}
+export interface Workflow {id:string;name:string;active:boolean;kind:WorkflowKind|null;managed:boolean;schedule:boolean;latest:Execution|null}
+export interface Alert extends Execution {alert:{kind:string;message:string}}
+export interface Launch {workflow_id:string;mode:string;created_ms:number;status:string;execution_id:string|null}
+export interface Snapshot {connected:boolean;endpoint:string;last_sync_ms:number|null;error:string|null;limited:boolean;live_enabled:boolean;workflows:Workflow[];alerts:Alert[];launches:Launch[]}
+export type Output=Report|SafetyReport;
+export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[];source:string;observed_ms:number;output_state:string;output:Output|null}
+export interface Inspection extends Omit<Execution,"data_kind"|"decision"|"output_available">{detail:Detail|null;alert:{kind:string;message:string}|null}
+export type LivePlan={mode:"live";authorized:true;profiles:string[];openai_model:string;repetitions:number;max_output_tokens:number};
+export type LaunchPlan={mode:"fixture"|"safety"}|LivePlan;
+const idPattern=/^[A-Za-z0-9_-]{1,96}$/;
+const statusSet=new Set(["new","running","waiting","success","error","canceled","crashed","unknown"]);
+const triggerSet=new Set(["cli","error","integrated","internal","manual","retry","trigger","webhook","evaluation","chat","unknown"]);
+const kinds=new Set(["fixture","offline_evaluation","live"]);
+const require=(ok:unknown,message:string)=>{if(!ok)throw Error(message)};
+function obj(v:unknown):Record<string,unknown>{require(v&&typeof v==="object"&&!Array.isArray(v),"Invalid local API object");return v as Record<string,unknown>}
+function str(v:unknown,max=180):string{require(typeof v==="string"&&v.length>0&&v.length<=max,"Invalid local API string");return v as string}
+function id(v:unknown):string{const s=str(v,96);require(idPattern.test(s),"Invalid workflow ID");return s}
+function eid(v:unknown):string{const s=id(v);require(/^\d{1,20}$/.test(s),"Invalid execution ID");return s}
+function bool(v:unknown):boolean{require(typeof v==="boolean","Invalid boolean");return v as boolean}
+function time(v:unknown):number|null{if(v===null)return null;require(typeof v==="number"&&Number.isSafeInteger(v)&&v>0&&v<8.64e15,"Invalid timestamp");return v as number}
+function arr(v:unknown,max:number):unknown[]{require(Array.isArray(v)&&v.length<=max,"Invalid local API list");return v as unknown[]}
+function optional(v:unknown):string|null{return v===null?null:str(v,200)}
+function base(v:unknown):Omit<Execution,"data_kind"|"decision"|"output_available">{
+ const o=obj(v);const status=str(o.status),trigger=str(o.trigger);
+ require(statusSet.has(status)&&triggerSet.has(trigger),"Invalid execution state");
+ return {id:eid(o.id),workflow_id:id(o.workflow_id),status,trigger,started_ms:time(o.started_ms),stopped_ms:time(o.stopped_ms)};
+}
+function execution(v:unknown):Execution{
+ const o=obj(v);const kind=optional(o.data_kind);require(kind===null||kinds.has(kind),"Invalid data provenance");
+ return {...base(o),data_kind:kind as DataKind|null,decision:optional(o.decision),output_available:bool(o.output_available)};
+}
+function alert(v:unknown){const o=obj(v);return {kind:str(o.kind),message:str(o.message,300)}}
+export function parseSnapshot(v:unknown):Snapshot{
+ const o=obj(v);const endpoint=str(o.endpoint);require(/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(endpoint),"Invalid loopback endpoint");
+ const workflows=arr(o.workflows,500).map(v=>{const w=obj(v);const kind=optional(w.kind);require(kind===null||kind==="provider"||kind==="safety","Invalid workflow type");
+ const result:Workflow={id:id(w.id),name:str(w.name),active:bool(w.active),kind:kind as WorkflowKind|null,managed:bool(w.managed),schedule:bool(w.schedule),latest:w.latest===null?null:execution(w.latest)};
+ require(!result.latest||result.latest.workflow_id===result.id,"Latest execution mismatch");return result});
+ require(new Set(workflows.map(w=>w.id)).size===workflows.length,"Duplicate workflow");
+ const launches=arr(o.launches,50).map(v=>{const l=obj(v);return {workflow_id:id(l.workflow_id),mode:str(l.mode),created_ms:time(l.created_ms)!,status:str(l.status),execution_id:l.execution_id===null?null:eid(l.execution_id)}});
+ return {connected:bool(o.connected),endpoint,last_sync_ms:time(o.last_sync_ms),error:optional(o.error),limited:bool(o.limited),live_enabled:bool(o.live_enabled),workflows,launches,
+ alerts:arr(o.alerts,100).map(v=>{const a=obj(v);return {...execution(a),alert:alert(a.alert)}})};
+}
+export function parseInspection(v:unknown,expected:string):Inspection{
+ const o=obj(v), row=base(o);require(row.id===expected,"Execution detail mismatch");
+ if(o.detail===null)return {...row,detail:null,alert:o.alert===null?null:alert(o.alert)};
+ const d=obj(o.detail);
+ const nodes=arr(d.nodes,120).map(v=>{const n=obj(v);const status=str(n.status);require(["unobserved","running","finished","failed"].includes(status),"Invalid node state");return {id:id(n.id),name:str(n.name),type:str(n.type),status:status as TraceNode["status"],started_ms:time(n.started_ms),finished_ms:time(n.finished_ms)}});
+ const ids=new Set(nodes.map(n=>n.id));require(ids.size===nodes.length,"Duplicate node");
+ const edges=arr(d.edges,300).map(v=>{const e=obj(v);require(ids.has(str(e.from))&&ids.has(str(e.to))&&typeof e.output==="number"&&Number.isInteger(e.output)&&e.output>=0&&e.output<20,"Invalid graph edge");return {from:str(e.from),to:str(e.to),output:e.output as number}});
+ const probes=arr(d.probes??[],120).map((v,i)=>{const p=obj(v);require(p.index===i&&typeof p.repetition==="number"&&Number.isInteger(p.repetition)&&p.repetition>=1&&p.repetition<=40,"Invalid probe identity");
+ const status=str(p.status);require(["unobserved","running","passed","failed","unsupported","blocked","executor_error","indeterminate","missing"].includes(status),"Invalid probe status");return {index:i,profile:str(p.profile),probe:str(p.probe),repetition:p.repetition as number,status}});
+ const source=str(d.source);require(["n8n_saved_execution","n8n_event_bus_and_saved_execution","n8n_event_bus","n8n_metadata_only"].includes(source),"Invalid telemetry provenance");
+ const raw=d.output;const output=raw===null?null:obj(raw).workflow_id==="safety-degraded"?parseSafety(raw):parseReport(raw);
+ if(output){const prefix="workflow_id" in output?"n8n-safety-":"n8n-";require(new RegExp("^"+prefix+row.id+"-\\d{13}$").test(output.run_id),"Output belongs to a different execution");}
+ return {...row,alert:o.alert===null?null:alert(o.alert),detail:{nodes,edges,probes,source,observed_ms:time(d.observed_ms)!,output_state:str(d.output_state),output}};
+}
+export class DirectClient{
+ token="";
+ async session(){
+  const response=await fetch("/api/session",{cache:"no-store",credentials:"same-origin",redirect:"error",signal:AbortSignal.timeout(8000)});
+  if(!response.ok)throw Error("Local monitoring server unavailable");
+  this.token=str(obj(await response.json()).token,256);
+ }
+ async request(path:string,body?:unknown){
+  if(!this.token)await this.session();
+  const response=await fetch("/api/direct/"+path,{method:body===undefined?"GET":"POST",headers:{Authorization:"Bearer "+this.token,Accept:"application/json",...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:"no-store",credentials:"same-origin",redirect:"error",signal:AbortSignal.timeout(body===undefined?15000:60000)});
+  if(response.status===403)this.token="";
+  if(!response.ok){let msg="Local monitoring request failed ("+response.status+")";try{const error=obj(await response.json()).error;if(typeof error==="string"&&error.length<300)msg=error}catch{}throw Error(msg)}
+  return response.json() as Promise<unknown>;
+ }
+ async state(){return parseSnapshot(await this.request("state"))}
+ async connect(key:string){return parseSnapshot(await this.request("connect",{api_key:key}))}
+ async disconnect(){return parseSnapshot(await this.request("disconnect",{}))}
+ async refresh(){return parseSnapshot(await this.request("refresh",{}))}
+ async history(wid:string){return arr(await this.request("history/"+id(wid)),1000).map(execution).filter(e=>e.workflow_id===wid)}
+ async inspect(executionId:string){return parseInspection(await this.request("execution/"+eid(executionId)),executionId)}
+ async install(kind:WorkflowKind,schedule:boolean){return obj(await this.request("install",{kind,schedule,authorized:true}))}
+ async launch(wid:string,plan:LaunchPlan){return obj(await this.request("launch",{workflow_id:id(wid),plan}))}
+}

@@ -12,3 +12,5 @@
 - Private native trace data crosses only the same-origin local metadata contract. Public native traces must be limited to the approved hosted fixture metadata, correlated to the GitHub run and attempt. Never infer node success or display simulated progress as actual; show unobserved, stale, and disconnected states explicitly.
 
 - No production synthetic example reports. Test data belongs under tests. The workflow inventory lists only checked-in n8n workflows; latest trigger and matching output are separate and must not be fabricated or mismatched.
+
+- Direct private console is the primary operator at the exact loopback origin. It communicates only with the same-origin private backend. Never persist the n8n API key or include it in public requests. All workflow/execution identities and output provenance come from the backend; unknown outputs remain unavailable. Arbitrary workflow payloads are not exposed.
