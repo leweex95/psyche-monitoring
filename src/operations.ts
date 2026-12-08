@@ -25,3 +25,18 @@ export function paginate<T>(rows:T[],page:number,size:number){
  const pages=Math.max(1,Math.ceil(rows.length/size));const current=Math.max(0,Math.min(page,pages-1));
  return {rows:rows.slice(current*size,(current+1)*size),current,pages};
 }
+
+
+// UTC buckets are based on recorded start timestamps; no invented zero days.
+export function observedDailyHistory(rows:Execution[]){
+ const days=new Map<string,{day:string;success:number;active:number;failure:number;unknown:number}>();
+ let undated=0;
+ for(const row of rows){
+  if(row.started_ms===null){undated++;continue}
+  const day=new Date(row.started_ms).toISOString().slice(0,10);
+  const bucket=days.get(day)??{day,success:0,active:0,failure:0,unknown:0};
+  if(row.status==="success")bucket.success++;else if(activeStates.has(row.status))bucket.active++;else if(failureStates.has(row.status))bucket.failure++;else bucket.unknown++;
+  days.set(day,bucket);
+ }
+ return {days:[...days.values()].sort((a,b)=>a.day.localeCompare(b.day)),undated};
+}

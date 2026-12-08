@@ -9,6 +9,8 @@ export interface Workflow {id:string;name:string;active:boolean;kind:WorkflowKin
 export interface Alert extends Execution {alert:{kind:string;message:string}}
 export interface Launch {workflow_id:string;mode:string;created_ms:number;status:string;execution_id:string|null}
 export interface Snapshot {connected:boolean;endpoint:string;last_sync_ms:number|null;error:string|null;limited:boolean;live_enabled:boolean;workflows:Workflow[];alerts:Alert[];launches:Launch[]}
+export interface OperationsData {schema_version:1;connected:boolean;last_sync_ms:number|null;discovery_limited:boolean;history_limit:number;history_at_capacity:boolean;executions:Execution[]}
+export interface EvaluationSuite {id:string;operation:string;evaluator_version:string;engine_live_supported:boolean;monitor_dispatch_supported:boolean}
 export type Output=Report|SafetyReport;
 export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[];source:string;observed_ms:number;output_state:string;output:Output|null}
 export interface Inspection extends Omit<Execution,"data_kind"|"decision"|"output_available">{detail:Detail|null;alert:{kind:string;message:string}|null}
@@ -61,6 +63,17 @@ export function parseInspection(v:unknown,expected:string):Inspection{
  if(output){const prefix="workflow_id" in output?"n8n-safety-":"n8n-";require(new RegExp("^"+prefix+row.id+"-\\d{13}$").test(output.run_id),"Output belongs to a different execution");}
  return {...row,alert:o.alert===null?null:alert(o.alert),detail:{nodes,edges,probes,source,observed_ms:time(d.observed_ms)!,output_state:str(d.output_state),output}};
 }
+export function parseOperations(v:unknown):OperationsData{
+ const o=obj(v);require(o.schema_version===1,"Unsupported operations contract");
+ const limit=o.history_limit;require(typeof limit==="number"&&Number.isInteger(limit)&&limit>0&&limit<=1000,"Invalid history limit");
+ const executions=arr(o.executions,limit as number).map(execution);require(new Set(executions.map(e=>e.id)).size===executions.length,"Duplicate execution");
+ return {schema_version:1,connected:bool(o.connected),last_sync_ms:time(o.last_sync_ms),discovery_limited:bool(o.discovery_limited),history_limit:limit as number,history_at_capacity:bool(o.history_at_capacity),executions};
+}
+export function parseEvaluationCatalog(v:unknown):EvaluationSuite[]{
+ const o=obj(v);require(o.schema_version===1,"Unsupported evaluation catalog contract");
+ const suites=arr(o.suites,100).map(v=>{const s=obj(v);return {id:id(s.id),operation:str(s.operation),evaluator_version:str(s.evaluator_version),engine_live_supported:bool(s.engine_live_supported),monitor_dispatch_supported:bool(s.monitor_dispatch_supported)}});
+ require(new Set(suites.map(s=>s.id)).size===suites.length,"Duplicate evaluation suite");return suites;
+}
 export class DirectClient{
  token="";
  async session(){
@@ -76,6 +89,8 @@ export class DirectClient{
   return response.json() as Promise<unknown>;
  }
  async state(){return parseSnapshot(await this.request("state"))}
+ async operations(){return parseOperations(await this.request("operations"))}
+ async evaluations(){return parseEvaluationCatalog(await this.request("evaluations"))}
  async connect(key:string){return parseSnapshot(await this.request("connect",{api_key:key}))}
  async disconnect(){return parseSnapshot(await this.request("disconnect",{}))}
  async refresh(){return parseSnapshot(await this.request("refresh",{}))}
