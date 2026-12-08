@@ -42,3 +42,17 @@ export function parseModelEvaluation(v:unknown,eid:string,terminal=true){
  return {schema_version:1 as const,workflow_id:"model-evaluation" as const,suite,run_id,mode:"live" as const,fixture_only:false as const,provider:"textgenhub.chatgpt" as const,output_control:"advisory" as const,output_token_target:1500,case_count,max_case_attempts:80,max_run_attempts:600,execution_status,decision,dataset_sha256:hash(o.dataset_sha256),prompt_bundle_sha256:hash(o.prompt_bundle_sha256),runner_sha256:hash(o.runner_sha256),model_sha256,evaluator_version:str(o.evaluator_version),source:{commit,dirty:source.dirty},counts,cases,metrics:metrics(o.metrics),browser_cost:{observed_invocations:attempts.length,returned_invocations,failed_invocations,indeterminate_invocations},actual_cost_usd:null};
 }
 export type ModelEvaluation=ReturnType<typeof parseModelEvaluation>;
+
+type ModelMetric=ModelEvaluation["metrics"][number];
+const comparisonFields=["schema_version","suite","dataset_sha256","prompt_bundle_sha256","evaluator_version","runner_sha256","model_sha256","case_count","provider","output_control","output_token_target","max_case_attempts","max_run_attempts"] as const;
+// Matching benchmark contract does not prove equal served browser models.
+export function compatibleModelEvaluation(a:ModelEvaluation,b:ModelEvaluation){
+ return [a,b].every(r=>r.mode==="live"&&!r.fixture_only&&r.execution_status==="completed"&&r.decision==="measured"&&!r.source.dirty&&r.counts.completed===r.case_count&&r.browser_cost.failed_invocations===0&&r.browser_cost.indeterminate_invocations===0)&&comparisonFields.every(k=>a[k]===b[k]);
+}
+export function modelMetricDelta(current:ModelEvaluation,baseline:ModelEvaluation,metric:ModelMetric):number|null{
+ if(!compatibleModelEvaluation(current,baseline))return null;
+ const old=baseline.metrics.find(m=>m.name===metric.name);
+ if(!old||metric.value===null||old.value===null||metric.unit!==old.unit||metric.evidence_class!==old.evidence_class||metric.aggregation!==old.aggregation)return null;
+ if(!["automated_proxy","deterministic_assertion","measured","instrumented_logical_calls"].includes(metric.evidence_class)||![metric,old].every(m=>m.status==="measured"&&m.observations===current.case_count&&m.expected_observations===current.case_count&&m.missing_observations===0))return null;
+ return metric.value-old.value;
+}

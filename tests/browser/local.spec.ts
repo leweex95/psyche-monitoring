@@ -243,6 +243,8 @@ const modelMetric={name:"curated_retrieval_accuracy",value:0.5,unit:"ratio",evid
 test("native model evaluation exposes real checkpoint, cost uncertainty and authorized dispatch",async({page},info)=>{
  test.setTimeout(60000);const start=Date.now()-4000;let connected=false,finished=false,posted:unknown=null;
  const row=()=>({id:"44",workflow_id:"model-id",status:finished?"success":"running",trigger:"manual",started_ms:start,stopped_ms:finished?Date.now():null,data_kind:finished?"live":null,decision:finished?"measured":null,output_available:finished});
+ const baselineId="n8n-eval-longitudinal-45-1760000001000",baselineRow={...row(),id:"45",status:"success",started_ms:start-3600000,stopped_ms:start-3599000,data_kind:"live",decision:"measured",output_available:true};
+ const baselineReport={...modelReport(true),run_id:baselineId,cases:modelReport(true).cases.map(c=>({...c,run_id:baselineId,metrics:[{...modelMetric,value:0.6}]})),metrics:[{...modelMetric,value:0.6}]};
  const snapshot=()=>({connected,endpoint:"http://127.0.0.1:5678",last_sync_ms:connected?Date.now():null,error:null,limited:false,live_enabled:false,workflows:connected?[{id:"model-id",name:"Longitudinal model evaluation",active:true,kind:"eval-longitudinal",managed:true,schedule:false,latest:row()}]:[],alerts:[],launches:[]});
  await page.route("https://api.github.com/**",()=>{throw Error("Private console must not contact GitHub")});
  await page.route("http://127.0.0.1:8765/**",async route=>{const req=route.request(),url=new URL(req.url());
@@ -250,7 +252,8 @@ test("native model evaluation exposes real checkpoint, cost uncertainty and auth
  if(url.pathname.startsWith("/api/direct/")){
  if(url.pathname.endsWith("/connect")){connected=true;await route.fulfill({json:snapshot()});return}
  if(url.pathname.endsWith("/state")){await route.fulfill({json:snapshot()});return}
- if(url.pathname.endsWith("/history/model-id")){await route.fulfill({json:[row()]});return}
+ if(url.pathname.endsWith("/history/model-id")){await route.fulfill({json:[row(),baselineRow]});return}
+ if(url.pathname.endsWith("/execution/45")){await route.fulfill({json:{...baselineRow,alert:null,detail:{source:"n8n_saved_execution",observed_ms:Date.now(),output_state:"validated",nodes:[],edges:[],probes:[],output:baselineReport,model_evaluation_progress:null}}});return}
  if(url.pathname.endsWith("/execution/44")){await route.fulfill({json:{...row(),alert:null,detail:{source:"n8n_saved_execution",observed_ms:Date.now(),output_state:finished?"validated":"not_available",nodes:[{id:"eval",name:"Execute Real Evaluation Cases",type:"executeCommand",status:finished?"finished":"running",started_ms:start,finished_ms:finished?Date.now():null}],edges:[],probes:[{index:0,profile:"textgenhub.chatgpt",probe:"Case 1",repetition:1,status:finished?"completed":"running"}],output:finished?modelReport(true):null,model_evaluation_progress:finished?null:modelReport(false)}}});return}
  if(url.pathname.endsWith("/launch")){posted=req.postDataJSON();await route.fulfill({status:202,json:{status:"accepted"}});return}
  await route.fulfill({status:404});return}
@@ -259,7 +262,9 @@ test("native model evaluation exposes real checkpoint, cost uncertainty and auth
  await expect(page.getByRole("heading",{name:"Observed model evaluation checkpoint"})).toBeVisible({timeout:15000});
  await expect(page.getByRole("table",{name:"Browser invocation evidence"})).toBeVisible();await page.screenshot({path:info.outputPath("model-evaluation-checkpoint.png"),fullPage:true});
  finished=true;await expect(page.getByRole("heading",{name:"Validated model evaluation output"})).toBeVisible({timeout:15000});
- await expect(page.getByRole("table",{name:"Model evaluation aggregate metrics"})).toBeVisible();await page.screenshot({path:info.outputPath("model-evaluation-result.png"),fullPage:true});
+ await expect(page.getByRole("table",{name:"Model evaluation aggregate metrics"})).toBeVisible();
+ await page.getByLabel("Compare model evaluation baseline").selectOption("45");await expect(page.getByRole("table",{name:"Model evaluation aggregate metrics"}).getByText("-0.1",{exact:true})).toBeVisible();
+ await page.screenshot({path:info.outputPath("model-evaluation-result.png"),fullPage:true});
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();await page.getByLabel("I authorize this browser evaluation").check();await page.screenshot({path:info.outputPath("model-evaluation-authorization.png")});await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"model-id",plan:{mode:"eval-longitudinal",authorized:true}});
  await page.getByRole("button",{name:"Connection & settings"}).click();await expect(page.getByLabel("Managed workflow type").locator("option[value^='eval-']")).toHaveCount(9);
 });
