@@ -16,6 +16,8 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
    expect(req.headers().authorization).toBe("Bearer synthetic-session-token-12345678901234567890");
    if(url.pathname==="/api/direct/connect"){expect(req.postDataJSON()).toEqual({api_key:"synthetic-n8n-api-key"});connected=true;await route.fulfill({json:snapshot()});return}
    if(url.pathname==="/api/direct/state"){await route.fulfill({json:snapshot()});return}
+   if(url.pathname==="/api/direct/operations"){await route.fulfill({json:{schema_version:1,connected:connected&&!offline,last_sync_ms:Date.now(),discovery_limited:false,history_limit:1000,history_at_capacity:false,executions:external?[complete()]:[]}});return}
+   if(url.pathname==="/api/direct/evaluations"){await route.fulfill({json:{schema_version:1,suites:[{id:"retrieval-local",operation:"retrieval",evaluator_version:"synthetic-v1",engine_live_supported:false,monitor_dispatch_supported:false}]}});return}
    if(url.pathname==="/api/direct/history/provider-id"){await route.fulfill({json:external?[complete()]:[]});return}
    if(url.pathname==="/api/direct/history/other-id"){await route.fulfill({json:[]});return}
    if(url.pathname==="/api/direct/execution/42"){await route.fulfill({json:{...complete(),alert:null,detail:{source:"n8n_event_bus_and_saved_execution",observed_ms:Date.now(),output_state:finished?"validated":"not_available",nodes:[{id:"start",name:"Manual Benchmark",type:"manualTrigger",status:"finished",started_ms:start,finished_ms:start+5},{id:"probe",name:"Execute Individual Probes",type:"executeCommand",status:finished?"finished":"running",started_ms:start+5,finished_ms:finished?Date.now():null}],edges:[{from:"start",to:"probe",output:0}],probes:[],output:finished?report:null}}});return}
@@ -47,6 +49,19 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByRole("button",{name:"Inspect execution 42"})).toBeVisible();
  await page.getByLabel("Time range").selectOption("1");
  await expect(page.getByRole("button",{name:"Inspect execution 42"})).toBeVisible();
+ await page.getByRole("button",{name:"Follow latest"}).click();
+ await page.getByRole("button",{name:"Executions",exact:true}).click();
+ await expect(page.getByRole("table",{name:"All execution history"})).toBeVisible();
+ await expect(page.getByRole("list",{name:"Observed execution trends"})).toBeVisible();
+ await page.getByLabel("Status / provenance").selectOption("success");
+ await expect(page.getByText("No matching retained executions.")).toBeVisible();
+ await page.getByLabel("Status / provenance").selectOption("all");
+ await page.getByRole("table",{name:"All execution history"}).getByRole("button",{name:"#42"}).click();
+ await expect(page.getByRole("heading",{name:"Execution #42"})).toBeVisible();
+ await page.getByRole("button",{name:"Evaluations",exact:true}).click();
+ await expect(page.getByRole("table",{name:"Evaluation suite catalog"})).toBeVisible();
+ await expect(page.getByText("Adapter not available",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Workflows",exact:true}).click();
  await page.getByRole("button",{name:"Follow latest"}).click();
  finished=true;
  await expect(page.getByRole("heading",{name:"Validated benchmark output"})).toBeVisible({timeout:15000});
