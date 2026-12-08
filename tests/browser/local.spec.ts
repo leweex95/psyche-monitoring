@@ -88,6 +88,8 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByRole("heading",{name:"Validated benchmark output"})).toBeVisible({timeout:15000});
  await expect(page.getByText("Live · actual provider calls",{exact:true}).first()).toBeVisible();
  await expect(page.getByRole("table",{name:"Per-probe costs"})).toBeVisible();
+ await expect(page.getByText("Cached input: Unknown",{exact:true})).toBeVisible();
+ await expect(page.getByText("Reasoning output: Unknown",{exact:true})).toBeVisible();
  await page.getByLabel("Compare with historical output",{exact:true}).selectOption("41");
  await expect(page.getByText("+$0.002 · +100.0%",{exact:true})).toBeVisible();
  await page.getByRole("heading",{name:"Compatible cost comparison"}).scrollIntoViewIfNeeded();
