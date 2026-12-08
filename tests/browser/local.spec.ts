@@ -126,3 +126,40 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByRole("button",{name:"Install managed workflow"}).click();
  expect(installed).toEqual({kind:"safety",schedule:true,authorized:true});
 });
+
+
+test("native retrieval workflow shows checkpoint and terminal evidence, and dispatches exact offline mode",async({page},info)=>{
+ test.setTimeout(60000);
+ const start=Date.now()-4000;let connected=false,finished=false,posted:unknown=null;
+ const metric={name:"retrieval_mrr",value:0.6,unit:"ratio",evidence_class:"automated_proxy",status:"measured",aggregation:"mean"};
+ const rid="n8n-retrieval-43-1760000002000";
+ const report=()=>({schema_version:1,workflow_id:"retrieval-local",run_id:rid,mode:"offline_evaluation",execution_status:finished?"completed":"running",decision:finished?"measured":"inconclusive",compatibility_key:"a".repeat(64),dataset_sha256:"b".repeat(64),model:"sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",model_sha256:"c".repeat(64),evaluator_version:"test-v1",case_count:30,counts:{completed:finished?30:1,failed:0,cancelled:0,started:finished?0:1,unobserved:finished?0:28},cases:Array.from({length:30},(_,index)=>({index,status:finished||index===0?"completed":index===1?"started":"unobserved",duration_ms:finished||index===0?4:null,metrics:finished||index===0?[metric]:[]})),metrics:[metric],provider_calls:0,actual_cost_usd:null});
+ const row=()=>({id:"43",workflow_id:"retrieval-id",status:finished?"success":"running",trigger:"manual",started_ms:start,stopped_ms:finished?Date.now():null,data_kind:finished?"offline_evaluation":null,decision:finished?"measured":null,output_available:finished});
+ const snapshot=()=>({connected,endpoint:"http://127.0.0.1:5678",last_sync_ms:connected?Date.now():null,error:null,limited:false,live_enabled:false,workflows:connected?[{id:"retrieval-id",name:"Local retrieval",active:true,kind:"retrieval",managed:true,schedule:false,latest:row()}]:[],alerts:[],launches:[]});
+ await page.route("https://api.github.com/**",()=>{throw Error("Private console must not contact GitHub")});
+ await page.route("http://127.0.0.1:8765/**",async route=>{const req=route.request(),url=new URL(req.url());
+ if(url.pathname==="/api/session"){await route.fulfill({json:{token:"synthetic-session-token-12345678901234567890"}});return}
+ if(url.pathname.startsWith("/api/direct/")){
+ expect(req.headers().authorization).toBe("Bearer synthetic-session-token-12345678901234567890");
+ if(url.pathname.endsWith("/connect")){connected=true;await route.fulfill({json:snapshot()});return}
+ if(url.pathname.endsWith("/state")){await route.fulfill({json:snapshot()});return}
+ if(url.pathname.endsWith("/history/retrieval-id")){await route.fulfill({json:[row()]});return}
+ if(url.pathname.endsWith("/execution/43")){await route.fulfill({json:{...row(),alert:null,detail:{source:"n8n_saved_execution",observed_ms:Date.now(),output_state:finished?"validated":"not_available",nodes:[{id:"start",name:"Plan Local Retrieval",type:"code",status:"finished",started_ms:start,finished_ms:start+5},{id:"eval",name:"Execute Local Retrieval Cases",type:"executeCommand",status:finished?"finished":"running",started_ms:start+5,finished_ms:finished?Date.now():null}],edges:[{from:"start",to:"eval",output:0}],probes:report().cases.map(c=>({index:c.index,profile:"local-retrieval",probe:"Case "+(c.index+1),repetition:1,status:c.status==="started"?"running":c.status})),output:finished?report():null,evaluation_progress:finished?null:report()}}});return}
+ if(url.pathname.endsWith("/launch")){posted=req.postDataJSON();await route.fulfill({status:202,json:{status:"accepted"}});return}
+ await route.fulfill({status:404});return}
+ const response=await route.fetch({url:"http://127.0.0.1:4173"+url.pathname});await route.fulfill({response})});
+ await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
+ await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");await page.getByRole("button",{name:"Connect to n8n"}).click();
+ await expect(page.getByRole("heading",{name:"Observed retrieval checkpoint"})).toBeVisible({timeout:15000});
+ await expect(page.getByRole("heading",{name:"Individual evaluation cases"})).toBeVisible();
+ await expect(page.getByRole("table",{name:"Retrieval aggregate metrics"})).toBeVisible();
+ await page.screenshot({path:info.outputPath("retrieval-checkpoint.png"),fullPage:true});
+ finished=true;
+ await expect(page.getByRole("heading",{name:"Validated local retrieval output"})).toBeVisible({timeout:15000});
+ await page.getByLabel("Inspect retrieval case").selectOption("29");
+ await expect(page.getByText("Case 30 · completed · Duration",{exact:false})).toBeVisible();
+ await page.screenshot({path:info.outputPath("retrieval-result.png"),fullPage:true});
+ await page.getByRole("button",{name:"Run workflow",exact:true}).click();
+ await expect(page.getByText("Actual local embedding retrieval",{exact:false})).toBeVisible();
+ await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"retrieval-id",plan:{mode:"retrieval"}});
+});
