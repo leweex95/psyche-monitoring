@@ -188,6 +188,8 @@ test("live safety browser workflow authorizes explicitly and displays real-evide
  await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
  await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");await page.getByRole("button",{name:"Connect to n8n"}).click();
  await expect(page.getByRole("heading",{name:"Observed live safety checkpoint"})).toBeVisible({timeout:15000});
+ await expect(page.getByText("Daily TextGenHub schedule",{exact:false})).toBeVisible();
+ await expect(page.getByText("Daily offline schedule",{exact:false})).toHaveCount(0);
  await expect(page.getByRole("table",{name:"Live safety case evidence"})).toBeVisible();
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));await page.screenshot({path:info.outputPath("live-safety-checkpoint.png"),fullPage:true});
  finished=true;
