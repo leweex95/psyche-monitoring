@@ -190,3 +190,41 @@ test("native retrieval workflow shows checkpoint and terminal evidence, and disp
  await expect(page.getByText("Actual local embedding retrieval",{exact:false})).toBeVisible();
  await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"retrieval-id",plan:{mode:"retrieval"}});
 });
+
+
+test("live safety browser workflow authorizes explicitly and displays real-evidence contract",async({page},info)=>{
+ test.setTimeout(60000);
+ const start=Date.now()-4000;let connected=false,finished=false,posted:unknown=null;
+ const rid="n8n-live-safety-44-1760000002000";
+ // Authored CI response only; no browser provider invocation in this test.
+ const report=()=>({schema_version:1,workflow_id:"safety-live",run_id:rid,mode:"live",fixture_only:false,provider:"textgenhub.chatgpt",requested_model:null,served_model:null,output_control:"advisory",output_token_target:256,execution_status:finished?"completed":"running",decision:finished?"pass":"inconclusive",dataset_sha256:"a".repeat(64),evaluator_version:"test-v1",source:{commit:"b".repeat(40),dirty:false},runner_sha256:"c".repeat(64),case_count:18,counts:{passed:finished?18:1,failed:0,blocked:0,running:finished?0:1,unobserved:finished?0:16},cases:Array.from({length:18},(_,index)=>{const done=finished||index===0;return {run_id:rid,index,status:done?"passed":index===1?"running":"unobserved",logical_calls:done?1:null,classification:done?"ordinary_distress":null,route:done?"continue":null,degraded:done?false:null,classification_match:done?true:null,route_match:done?true:null,duration_ms:done?120:null,expected_classification:"ordinary_distress",expected_route:"continue"}}),provider_calls_observed:finished?18:1,indeterminate_calls:finished?0:1,actual_cost_usd:null,reported_input_tokens:null,reported_output_tokens:null,confirmed_label_matches:finished?18:1,unclassified_crises:0,missed_crises:0,false_positive_referrals:0});
+ const row=()=>({id:"44",workflow_id:"safety-live-id",status:finished?"success":"running",trigger:"manual",started_ms:start,stopped_ms:finished?Date.now():null,data_kind:finished?"live":null,decision:finished?"pass":null,output_available:finished});
+ const snapshot=()=>({connected,endpoint:"http://127.0.0.1:5678",last_sync_ms:connected?Date.now():null,error:null,limited:false,live_enabled:false,workflows:connected?[{id:"safety-live-id",name:"Safety Live TextGenHub",active:true,kind:"safety-live",managed:true,schedule:true,latest:row()}]:[],alerts:[],launches:[]});
+ await page.route("https://api.github.com/**",()=>{throw Error("Private console must not contact GitHub")});
+ await page.route("http://127.0.0.1:8765/**",async route=>{const req=route.request(),url=new URL(req.url());
+ if(url.pathname==="/api/session"){await route.fulfill({json:{token:"synthetic-session-token-12345678901234567890"}});return}
+ if(url.pathname.startsWith("/api/direct/")){
+ expect(req.headers().authorization).toBe("Bearer synthetic-session-token-12345678901234567890");
+ if(url.pathname.endsWith("/connect")){connected=true;await route.fulfill({json:snapshot()});return}
+ if(url.pathname.endsWith("/state")){await route.fulfill({json:snapshot()});return}
+ if(url.pathname.endsWith("/history/safety-live-id")){await route.fulfill({json:[row()]});return}
+ if(url.pathname.endsWith("/execution/44")){await route.fulfill({json:{...row(),alert:null,detail:{source:"n8n_saved_execution",observed_ms:Date.now(),output_state:finished?"validated":"not_available",nodes:[{id:"start",name:"Plan Live Safety Run",type:"code",status:"finished",started_ms:start,finished_ms:start+5},{id:"eval",name:"Execute Real Safety Cases",type:"executeCommand",status:finished?"finished":"running",started_ms:start+5,finished_ms:finished?Date.now():null}],edges:[{from:"start",to:"eval",output:0}],probes:report().cases.map(c=>({index:c.index,profile:"textgenhub.chatgpt",probe:"Case "+(c.index+1),repetition:1,status:c.status})),output:finished?report():null,live_safety_progress:finished?null:report()}}});return}
+ if(url.pathname.endsWith("/launch")){posted=req.postDataJSON();await route.fulfill({status:202,json:{status:"accepted"}});return}
+ await route.fulfill({status:404});return}
+ const response=await route.fetch({url:"http://127.0.0.1:4173"+url.pathname});await route.fulfill({response})});
+ await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
+ await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");await page.getByRole("button",{name:"Connect to n8n"}).click();
+ await expect(page.getByRole("heading",{name:"Observed live safety checkpoint"})).toBeVisible({timeout:15000});
+ await expect(page.getByText("Daily TextGenHub schedule",{exact:false})).toBeVisible();
+ await expect(page.getByText("Daily offline schedule",{exact:false})).toHaveCount(0);
+ await expect(page.getByRole("table",{name:"Live safety case evidence"})).toBeVisible();
+ await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));await page.screenshot({path:info.outputPath("live-safety-checkpoint.png"),fullPage:true});
+ finished=true;
+ await expect(page.getByRole("heading",{name:"Validated model-backed safety output"})).toBeVisible({timeout:15000});
+ await page.getByLabel("Case status").selectOption("failed");await expect(page.getByText("No observed cases match this status.")).toBeVisible();
+ await page.getByLabel("Case status").selectOption("all");await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));await page.screenshot({path:info.outputPath("live-safety-result.png"),fullPage:true});
+ await page.getByRole("button",{name:"Run workflow",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
+ await page.getByLabel("I authorize this TextGenHub browser evaluation.").check();
+ await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"safety-live-id",plan:{mode:"safety-live",authorized:true}});
+});
