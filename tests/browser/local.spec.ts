@@ -4,7 +4,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  test.setTimeout(90000);
  let connected=false,external=false,finished=false,offline=false,posted:unknown=null,installed:unknown=null;
  const start=Date.now()-4000;
- let budgetPosted:unknown=null,quoteAllowed=false;
+ let budgetPosted:unknown=null,quoteAllowed=false,alertDisposition:"open"|"acknowledged"|"resolved"="open",alertAcknowledged=0,alertResolved=0;
  const budgetState={schema_version:1,currency:"USD",configured:true,catalog:{schema_version:1,effective_at:"2026-01-01T00:00:00Z",rates:[{provider:"deepseek",model:"deepseek-flash",input_usd_per_million:"1",output_usd_per_million:"2"},{provider:"deepseek",model:"deepseek-v4-pro",input_usd_per_million:"1",output_usd_per_million:"2"}]},policy:{schema_version:1,pricing_version:"a".repeat(64),max_run_usd:30,max_daily_reserved_usd:60,max_total_reserved_usd:60,upper_bound_tariffs_confirmed:true},utc_day:"2026-12-08",reserved_usd:0,total_reserved_usd:5,capacity:{daily_remaining_usd:60,total_remaining_usd:55,daily_after_forecast_usd:60,total_after_forecast_usd:55,soft_limit_percent:80,warnings:[]}};
  const row={id:"42",workflow_id:"provider-id",status:"running",trigger:"manual",started_ms:start,stopped_ms:null,data_kind:null,decision:null,output_available:false};
  const ledger={schema_version:1,currency:"USD",pricing_version:"a".repeat(64),pricing_effective_at:"2026-01-01T00:00:00Z",estimated_cost_usd:0.004,actual_cost_usd:null,priced_attempts:1,unpriced_or_indeterminate_attempts:0,coverage:"complete",entries:[{index:0,provider:"deepseek",requested_model:"deepseek-flash",served_model:"deepseek-flash",probe:"generation",status:"passed",logical_calls:1,input_tokens:1000,output_tokens:100,cached_input_tokens:400,uncached_input_tokens:600,reasoning_output_tokens:25,attempt:{request_id:"12345678-1234-1234-1234-123456789abc",transport_state:"headers_received",admitted_at_ms:1760000002000,http_status:200,headers_elapsed_ms:20,duration_ms:1200},usage_source:"reported",retry_count:0,estimated_cost_usd:0.004,actual_cost_usd:null}]};
@@ -13,7 +13,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  const baselineRow={...row,id:"41",status:"success",started_ms:start-3600000,stopped_ms:start-3599000,data_kind:"live",decision:"pass",output_available:true};
  const baselineReport={...report,run_id:"n8n-41-1760000001000",finops:{...ledger,estimated_cost_usd:0.002,entries:ledger.entries.map(e=>({...e,input_tokens:500,output_tokens:50,cached_input_tokens:200,uncached_input_tokens:300,reasoning_output_tokens:12,estimated_cost_usd:0.002}))},groups:report.groups.map(g=>({...g,input_tokens:{...g.input_tokens,reported_sum:500},output_tokens:{...g.output_tokens,reported_sum:50}}))};
  const complete=()=>({...row,status:finished?"success":"running",stopped_ms:finished?Date.now():null,data_kind:finished?"live":null,decision:finished?report.decision:null,output_available:finished});
- const snapshot=()=>({connected:connected&&!offline,endpoint:"http://127.0.0.1:5678",last_sync_ms:connected&&!offline?Date.now():null,error:!connected?"Connect using an n8n API key":offline?"n8n synchronization failed":null,limited:false,live_enabled:true,workflows:connected?[{id:"provider-id",name:"Provider reliability",active:true,kind:"provider",managed:true,schedule:true,latest:external?complete():null},{id:"other-id",name:"Independent workflow",active:false,kind:null,managed:false,schedule:false,latest:null}]:[],alerts:[],launches:[]});
+ const snapshot=()=>({connected:connected&&!offline,endpoint:"http://127.0.0.1:5678",last_sync_ms:connected&&!offline?Date.now():null,error:!connected?"Connect using an n8n API key":offline?"n8n synchronization failed":null,limited:false,live_enabled:true,workflows:connected?[{id:"provider-id",name:"Provider reliability",active:true,kind:"provider",managed:true,schedule:true,latest:external?complete():null},{id:"other-id",name:"Independent workflow",active:false,kind:null,managed:false,schedule:false,latest:null}]:[],alerts:finished?[{...complete(),alert:{kind:"provider_attention",message:"Test-only observed alert",evidence_id:"f".repeat(64),status:alertDisposition,acknowledged_ms:alertDisposition==="open"?null:alertAcknowledged,resolved_ms:alertDisposition==="resolved"?alertResolved:null}}]:[],launches:[]});
  await page.route("https://api.github.com/**",()=>{throw Error("Private console must not contact GitHub")});
  await page.route("http://127.0.0.1:8765/**",async route=>{
   const req=route.request(),url=new URL(req.url());
@@ -23,6 +23,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
    if(url.pathname==="/api/direct/connect"){expect(req.postDataJSON()).toEqual({api_key:"synthetic-n8n-api-key"});connected=true;await route.fulfill({json:snapshot()});return}
    if(url.pathname==="/api/direct/state"){await route.fulfill({json:snapshot()});return}
    if(url.pathname==="/api/direct/operations"){await route.fulfill({json:{schema_version:1,connected:connected&&!offline,last_sync_ms:Date.now(),discovery_limited:false,history_limit:1000,history_at_capacity:false,executions:external?[complete()]:[]}});return}
+   if(url.pathname==="/api/direct/alert-action"){const a=req.postDataJSON();expect(a.execution_id).toBe("42");expect(a.evidence_id).toBe("f".repeat(64));if(a.action==="acknowledge"){alertDisposition="acknowledged";alertAcknowledged=Date.now();}else{alertDisposition="resolved";alertResolved=Date.now();}await route.fulfill({json:snapshot()});return}
    if(url.pathname==="/api/direct/budget"){await route.fulfill({json:budgetState});return}
    if(url.pathname==="/api/direct/budget-settings"){budgetPosted=req.postDataJSON();await route.fulfill({json:budgetState});return}
    if(url.pathname==="/api/direct/budget-quote"){await route.fulfill({json:{schema_version:1,currency:"USD",allowed:quoteAllowed,reason:quoteAllowed?null:"budget_limit_exceeded",reservation_usd:18.878976,daily_reserved_usd:0,max_run_usd:30,max_daily_reserved_usd:60,total_reserved_usd:5,max_total_reserved_usd:quoteAllowed?60:20,pricing_version:"a".repeat(64),bound_basis:"full_context_upper_bound",capacity:{daily_remaining_usd:60,total_remaining_usd:quoteAllowed?55:15,daily_after_forecast_usd:41.121024,total_after_forecast_usd:quoteAllowed?36.121024:0,soft_limit_percent:80,warnings:quoteAllowed?[]:["cumulative"]}}});return}
@@ -153,8 +154,11 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeDisabled();
  offline=false;
  await expect(page.getByText("Connected",{exact:true})).toBeVisible({timeout:15000});
- await page.getByRole("button",{name:"Alerts",exact:true}).click();
+ await page.getByRole("button",{name:/^Alerts(?:\s+\d+)?$/}).click();
  await expect(page.getByRole("heading",{name:"Observed alerts"})).toBeVisible();
+ await page.getByRole("button",{name:"Acknowledge",exact:true}).click();
+ await page.getByRole("button",{name:"Resolve",exact:true}).click();
+ await expect(page.getByRole("table",{name:"Alert lifecycle"}).getByText("Recorded",{exact:true})).toBeVisible();
  await page.screenshot({path:info.outputPath("llmops-alerts.png"),fullPage:true});
  await page.getByRole("button",{name:"Connection & settings"}).click();
  await expect(page.getByRole("heading",{name:"Instance settings"})).toBeVisible();
