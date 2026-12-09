@@ -1,11 +1,11 @@
-import {parseLiveSafety,type LiveSafetyReport} from "./liveSafety";
-import {parseReport,type Report} from "./report";
-import {parseSafety,type SafetyReport} from "./safety";
+import {parseLiveSafety,type LiveSafetyReport} from "./liveSafety.ts";
+import {parseReport,type Report} from "./report.ts";
+import {parseSafety,type SafetyReport} from "./safety.ts";
 import type {TraceNode,TraceEdge,TraceProbe} from "./telemetry";
-import {parseFinOpsHistory} from "./finops";
-import {parseRetrieval,type RetrievalReport} from "./retrieval";
+import {parseFinOpsHistory} from "./finops.ts";
+import {parseRetrieval,type RetrievalReport} from "./retrieval.ts";
 
-import {isModelKind,parseModelEvaluation,type ModelKind,type ModelEvaluation} from "./modelEvaluation";
+import {isModelKind,parseModelEvaluation,type ModelKind,type ModelEvaluation} from "./modelEvaluation.ts";
 
 export type DataKind="fixture"|"offline_evaluation"|"live";
 export type WorkflowKind="provider"|"safety"|"retrieval"|"safety-live"|ModelKind;

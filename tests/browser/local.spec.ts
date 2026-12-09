@@ -154,7 +154,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeDisabled();
  offline=false;
  await expect(page.getByText("Connected",{exact:true})).toBeVisible({timeout:15000});
- await page.getByRole("button",{name:"Alerts",exact:true}).click();
+ await page.getByRole("button",{name:/^Alerts(?:\s+\d+)?$/}).click();
  await expect(page.getByRole("heading",{name:"Observed alerts"})).toBeVisible();
  await page.getByRole("button",{name:"Acknowledge",exact:true}).click();
  await page.getByRole("button",{name:"Resolve",exact:true}).click();
