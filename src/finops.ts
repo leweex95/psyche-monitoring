@@ -3,7 +3,8 @@ export type Coverage="complete"|"partial"|"unavailable";
 export interface HttpAttempt {request_id:string;transport_state:"not_observed"|"admitted"|"headers_received";admitted_at_ms:number|null;http_status:number|null;headers_elapsed_ms:number|null;duration_ms:number|null}
 export interface FinOpsEntry {attempt:HttpAttempt|null;pricing_method:"flat"|"cache_tiered"|null;index:number;provider:string;requested_model:string|null;served_model:string|null;probe:string;status:string;logical_calls:number|null;input_tokens:number|null;output_tokens:number|null;cached_input_tokens:number|null;uncached_input_tokens:number|null;reasoning_output_tokens:number|null;usage_source:string;retry_count:number|null;estimated_cost_usd:number|null;actual_cost_usd:null}
 export interface FinOpsLedger {schema_version:1;currency:"USD";pricing_version:string|null;pricing_effective_at:string|null;estimated_cost_usd:number|null;actual_cost_usd:null;priced_attempts:number;unpriced_or_indeterminate_attempts:number;coverage:Coverage;entries:FinOpsEntry[]}
-export interface FinOpsRun {data_kind:"live"|"offline_evaluation"|null;output_available:boolean;id:string;workflow_id:string;started_ms:number|null;stopped_ms:number|null;status:string;estimated_cost_usd:number|null;actual_cost_usd:null;priced_attempts:number|null;unpriced_or_indeterminate_attempts:number|null;coverage:Coverage;pricing_version:string|null}
+export interface ProviderGroup {provider:string;requested_model:string|null;served_model:string|null;evidence_kind:"provider_probe"|"browser_invocation";potential_attempts:number;observed_attempts:number|null;passed_probes:number|null;failed_probes:number|null;returned_invocations:number|null;failed_invocations:number|null;indeterminate_attempts:number;duration_samples:number;duration_sum_ms:number|null;input:{sum:number|null;observed:number};output:{sum:number|null;observed:number};priced_attempts:number;estimated_cost_usd:number|null;actual_cost_usd:null}
+export interface FinOpsRun {provider_groups:ProviderGroup[]|null;data_kind:"live"|"offline_evaluation"|null;output_available:boolean;id:string;workflow_id:string;started_ms:number|null;stopped_ms:number|null;status:string;estimated_cost_usd:number|null;actual_cost_usd:null;priced_attempts:number|null;unpriced_or_indeterminate_attempts:number|null;coverage:Coverage;pricing_version:string|null}
 export interface FinOpsHistory {schema_version:1;currency:"USD";connected:boolean;last_sync_ms:number|null;limited:boolean;runs:FinOpsRun[]}
 const require=(ok:unknown)=>{if(!ok)throw Error("Invalid FinOps evidence")};
 function object(v:unknown){require(v&&typeof v==="object"&&!Array.isArray(v));return v as Record<string,unknown>}
@@ -44,10 +45,22 @@ export function parseFinOpsLedger(v:unknown):FinOpsLedger{
  require(priced.length?b.estimated_cost_usd!==null&&Math.abs(b.estimated_cost_usd-sum)<=1e-9:b.estimated_cost_usd===null);
  return {...b,schema_version:1,currency:"USD",pricing_effective_at:effective,priced_attempts:priced.length,unpriced_or_indeterminate_attempts:unknown,entries};
 }
+function providerGroup(v:unknown):ProviderGroup{
+ const g=object(v),potential=nonnegative(g.potential_attempts,true),observed=nullable(g.observed_attempts,true),passed=nullable(g.passed_probes,true),failed=nullable(g.failed_probes,true),returned=nullable(g.returned_invocations,true),browserFailed=nullable(g.failed_invocations,true),uncertain=nonnegative(g.indeterminate_attempts,true),samples=nonnegative(g.duration_samples,true),duration=nullable(g.duration_sum_ms),priced=nonnegative(g.priced_attempts,true),cost=nullable(g.estimated_cost_usd);
+ const provider=string(g.provider,/^(deepseek|openai|vio|textgenhub\.chatgpt)$/),requested=nullableString(g.requested_model,model),served=nullableString(g.served_model,model),kind=string(g.evidence_kind,/^(provider_probe|browser_invocation)$/) as ProviderGroup["evidence_kind"];
+ const usage=(v:unknown)=>{const u=object(v),observed=nonnegative(u.observed,true),sum=nullable(u.sum,true);require(observed<=potential&&(sum===null)===(observed===0));return {observed,sum}};
+ const input=usage(g.input),output=usage(g.output);
+ require(potential>0&&potential<=600&&[observed,passed,failed,returned,browserFailed,uncertain,samples,priced].every(n=>n===null||n<=potential)&&(duration===null)===(samples===0)&&(cost===null)===(priced===0)&&g.actual_cost_usd===null);
+ if(kind==="browser_invocation")require(provider==="textgenhub.chatgpt"&&requested===null&&served===null&&passed===null&&failed===null&&priced===0&&input.observed===0&&output.observed===0);
+ else require(passed!==null&&failed!==null&&passed+failed<=potential&&returned===null&&browserFailed===null);
+ return {provider,requested_model:requested,served_model:served,evidence_kind:kind,potential_attempts:potential,observed_attempts:observed,passed_probes:passed,failed_probes:failed,returned_invocations:returned,failed_invocations:browserFailed,indeterminate_attempts:uncertain,duration_samples:samples,duration_sum_ms:duration,input,output,priced_attempts:priced,estimated_cost_usd:cost,actual_cost_usd:null};
+}
 export function parseFinOpsHistory(v:unknown):FinOpsHistory{
  const o=object(v);require(o.schema_version===1&&o.currency==="USD");const runs=array(o.runs,1000).map(raw=>{const r=object(raw),b=base(r);require(r.data_kind===null||r.data_kind==="live"||r.data_kind==="offline_evaluation");const output_available=bool(r.output_available);const data_kind=r.data_kind as FinOpsRun["data_kind"];require(output_available?data_kind!==null:data_kind===null);require(b.estimated_cost_usd===null||output_available&&data_kind==="live");const priced=nullable(r.priced_attempts,true),unknown=nullable(r.unpriced_or_indeterminate_attempts,true);
  require((priced===null)===(unknown===null));require(priced===null?b.coverage==="unavailable"&&b.estimated_cost_usd===null:b.coverage===expectedCoverage(priced,unknown!)&&(priced>0)===(b.estimated_cost_usd!==null));require(b.estimated_cost_usd===null||b.pricing_version!==null);
- return {...b,data_kind,output_available,id:string(r.id,/^[0-9]{1,20}$/),workflow_id:string(r.workflow_id,ident),status:string(r.status,/^(new|running|waiting|success|error|canceled|crashed|unknown)$/),started_ms:nullable(r.started_ms,true),stopped_ms:nullable(r.stopped_ms,true),priced_attempts:priced,unpriced_or_indeterminate_attempts:unknown};});
+ const provider_groups=r.provider_groups===undefined||r.provider_groups===null?null:array(r.provider_groups,120).map(providerGroup);
+ if(provider_groups!==null){require(new Set(provider_groups.map(g=>JSON.stringify([g.provider,g.requested_model,g.served_model,g.evidence_kind]))).size===provider_groups.length);require(provider_groups.reduce((n,g)=>n+g.potential_attempts,0)<=600);const amounts=provider_groups.filter(g=>g.estimated_cost_usd!==null);if(amounts.length)require(b.estimated_cost_usd!==null&&Math.abs(amounts.reduce((n,g)=>n+g.estimated_cost_usd!,0)-b.estimated_cost_usd)<1e-8);}
+ return {...b,provider_groups,data_kind,output_available,id:string(r.id,/^[0-9]{1,20}$/),workflow_id:string(r.workflow_id,ident),status:string(r.status,/^(new|running|waiting|success|error|canceled|crashed|unknown)$/),started_ms:nullable(r.started_ms,true),stopped_ms:nullable(r.stopped_ms,true),priced_attempts:priced,unpriced_or_indeterminate_attempts:unknown};});
  require(new Set(runs.map(r=>r.id)).size===runs.length);
  return {schema_version:1,currency:"USD",connected:bool(o.connected),last_sync_ms:nullable(o.last_sync_ms,true),limited:bool(o.limited),runs};
 }
@@ -58,4 +71,19 @@ export function summarizeCost(runs:FinOpsRun[]){
 export function costByDay(runs:FinOpsRun[]){
  const groups=new Map<string,FinOpsRun[]>();for(const r of runs){if(r.started_ms===null||!Number.isFinite(new Date(r.started_ms).getTime()))continue;const day=new Date(r.started_ms).toISOString().slice(0,10);groups.set(day,[...(groups.get(day)??[]),r])}
  return [...groups].sort(([a],[b])=>a.localeCompare(b)).map(([day,rows])=>({day,...summarizeCost(rows)}));
+}
+
+export function providerBreakdown(runs:FinOpsRun[]){
+ const groups=new Map<string,ProviderGroup[]>();
+ for(const run of runs)for(const group of run.provider_groups??[]){const key=JSON.stringify([group.provider,group.requested_model,group.served_model,group.evidence_kind]);groups.set(key,[...(groups.get(key)??[]),group]);}
+ const knownSum=(values:(number|null)[])=>values.some(v=>v!==null)?values.reduce<number>((a,v)=>a+(v??0),0):null;
+ const completeSum=(values:(number|null)[])=>values.every(v=>v!==null)?knownSum(values):null;
+ return [...groups.values()].map(rows=>{const first=rows[0],sum=(f:(g:ProviderGroup)=>number)=>rows.reduce((n,g)=>n+f(g),0),known=(f:(g:ProviderGroup)=>number|null)=>knownSum(rows.map(f)),complete=(f:(g:ProviderGroup)=>number|null)=>completeSum(rows.map(f));return {
+  provider:first.provider,requested_model:first.requested_model,served_model:first.served_model,evidence_kind:first.evidence_kind,
+  attempts:sum(g=>g.potential_attempts),observed:complete(g=>g.observed_attempts),uncertain:sum(g=>g.indeterminate_attempts),
+  passed:complete(g=>g.passed_probes),failed:complete(g=>g.failed_probes),returned:complete(g=>g.returned_invocations),browserFailed:complete(g=>g.failed_invocations),
+  durationSamples:sum(g=>g.duration_samples),durationSum:known(g=>g.duration_sum_ms),
+  input:known(g=>g.input.sum),inputCoverage:sum(g=>g.input.observed),output:known(g=>g.output.sum),outputCoverage:sum(g=>g.output.observed),
+  priced:sum(g=>g.priced_attempts),estimated:known(g=>g.estimated_cost_usd)
+ };});
 }
