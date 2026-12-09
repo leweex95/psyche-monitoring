@@ -1,6 +1,7 @@
 // Validated local FinOps projections: unknown is never zero.
 export type Coverage="complete"|"partial"|"unavailable";
-export interface FinOpsEntry {index:number;provider:string;requested_model:string|null;served_model:string|null;probe:string;status:string;logical_calls:number|null;input_tokens:number|null;output_tokens:number|null;cached_input_tokens:number|null;uncached_input_tokens:number|null;reasoning_output_tokens:number|null;usage_source:string;retry_count:number|null;estimated_cost_usd:number|null;actual_cost_usd:null}
+export interface HttpAttempt {request_id:string;transport_state:"not_observed"|"admitted"|"headers_received";admitted_at_ms:number|null;http_status:number|null;headers_elapsed_ms:number|null;duration_ms:number|null}
+export interface FinOpsEntry {attempt:HttpAttempt|null;index:number;provider:string;requested_model:string|null;served_model:string|null;probe:string;status:string;logical_calls:number|null;input_tokens:number|null;output_tokens:number|null;cached_input_tokens:number|null;uncached_input_tokens:number|null;reasoning_output_tokens:number|null;usage_source:string;retry_count:number|null;estimated_cost_usd:number|null;actual_cost_usd:null}
 export interface FinOpsLedger {schema_version:1;currency:"USD";pricing_version:string|null;pricing_effective_at:string|null;estimated_cost_usd:number|null;actual_cost_usd:null;priced_attempts:number;unpriced_or_indeterminate_attempts:number;coverage:Coverage;entries:FinOpsEntry[]}
 export interface FinOpsRun {data_kind:"live"|"offline_evaluation"|null;output_available:boolean;id:string;workflow_id:string;started_ms:number|null;stopped_ms:number|null;status:string;estimated_cost_usd:number|null;actual_cost_usd:null;priced_attempts:number|null;unpriced_or_indeterminate_attempts:number|null;coverage:Coverage;pricing_version:string|null}
 export interface FinOpsHistory {schema_version:1;currency:"USD";connected:boolean;last_sync_ms:number|null;limited:boolean;runs:FinOpsRun[]}
@@ -16,6 +17,15 @@ const hash=/^[a-f0-9]{64}$/,model=/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/,ident=/
 function coverage(v:unknown):Coverage{require(["complete","partial","unavailable"].includes(v as string));return v as Coverage}
 function expectedCoverage(priced:number,unknown:number):Coverage{return priced?unknown?"partial":"complete":"unavailable"}
 function base(r:Record<string,unknown>){require(r.actual_cost_usd===null);return {estimated_cost_usd:nullable(r.estimated_cost_usd),actual_cost_usd:null,pricing_version:nullableString(r.pricing_version,hash),coverage:coverage(r.coverage)} as const}
+function parseHttpAttempt(v:unknown):HttpAttempt|null{
+ if(v===undefined||v===null)return null;
+ const a=object(v),request_id=string(a.request_id,/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
+ const transport_state=string(a.transport_state,/^(not_observed|admitted|headers_received)$/) as HttpAttempt["transport_state"];
+ const admitted_at_ms=nullable(a.admitted_at_ms,true),http_status=nullable(a.http_status,true),headers_elapsed_ms=nullable(a.headers_elapsed_ms),duration_ms=nullable(a.duration_ms);
+ require(Object.keys(a).length===6&&(transport_state==="not_observed"?admitted_at_ms===null:admitted_at_ms!==null&&admitted_at_ms>0));
+ require(transport_state==="headers_received"?http_status!==null&&http_status>=100&&http_status<=599&&headers_elapsed_ms!==null:http_status===null&&headers_elapsed_ms===null);
+ return {request_id,transport_state,admitted_at_ms,http_status,headers_elapsed_ms,duration_ms};
+}
 export function parseFinOpsLedger(v:unknown):FinOpsLedger{
  const o=object(v),b=base(o);require(o.schema_version===1&&o.currency==="USD");
  const effective=nullableString(o.pricing_effective_at,/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);require((effective===null)===(b.pricing_version===null));
@@ -24,8 +34,9 @@ export function parseFinOpsLedger(v:unknown):FinOpsLedger{
  const cached=nullable(r.cached_input_tokens??null,true),uncached=nullable(r.uncached_input_tokens??null,true),reasoning=nullable(r.reasoning_output_tokens??null,true);
  require((cached===null||input!==null&&cached<=input)&&(uncached===null||input!==null&&uncached<=input)&&(reasoning===null||output!==null&&reasoning<=output));require(cached===null||uncached===null||cached+uncached===input);
  require(cost===null||(b.pricing_version!==null&&calls===1&&usage==="reported"&&retry===0&&input!==null&&output!==null&&requested!==null&&served!==null&&requested.toLowerCase()===served.toLowerCase()));
- return {index,provider:string(r.provider,/^(deepseek|openai|vio|textgenhub\.chatgpt)$/),requested_model:requested,served_model:served,probe:string(r.probe,/^(generation|streaming|structured)$/),status:string(r.status,/^(passed|failed|unsupported|blocked|executor_error|indeterminate|missing)$/),logical_calls:calls,input_tokens:input,output_tokens:output,cached_input_tokens:cached,uncached_input_tokens:uncached,reasoning_output_tokens:reasoning,usage_source:usage,retry_count:retry,estimated_cost_usd:cost,actual_cost_usd:null} as FinOpsEntry});
+ return {attempt:parseHttpAttempt(r.attempt),index,provider:string(r.provider,/^(deepseek|openai|vio|textgenhub\.chatgpt)$/),requested_model:requested,served_model:served,probe:string(r.probe,/^(generation|streaming|structured)$/),status:string(r.status,/^(passed|failed|unsupported|blocked|executor_error|indeterminate|missing)$/),logical_calls:calls,input_tokens:input,output_tokens:output,cached_input_tokens:cached,uncached_input_tokens:uncached,reasoning_output_tokens:reasoning,usage_source:usage,retry_count:retry,estimated_cost_usd:cost,actual_cost_usd:null} as FinOpsEntry});
  require(new Set(entries.map(e=>e.index)).size===entries.length);
+ const ids=entries.flatMap(e=>e.attempt?[e.attempt.request_id]:[]);require(new Set(ids).size===ids.length);
  const priced=entries.filter(e=>e.estimated_cost_usd!==null),unknown=entries.length-priced.length;
  require(o.priced_attempts===priced.length&&o.unpriced_or_indeterminate_attempts===unknown&&b.coverage===expectedCoverage(priced.length,unknown));
  const sum=priced.reduce((a,e)=>a+(e.estimated_cost_usd??0),0);
