@@ -76,3 +76,11 @@ test("native attempt identity and duration evidence preserves historical nulls a
  assert.equal(parseModelEvaluation(model,"44").cases[0].attempts[0].invocation_id,browser.invocation_id);
  assert.equal(parseModelEvaluation(raw,"44").cases[0].attempts[0].invocation_id,null);
 });
+
+test("reservation capacity and tiered prices preserve explicit unknowns",()=>{
+ const q={schema_version:1,currency:"USD",allowed:true,reason:null,reservation_usd:1,daily_reserved_usd:1,max_run_usd:2,max_daily_reserved_usd:3,total_reserved_usd:2,max_total_reserved_usd:3,pricing_version:"a".repeat(64),bound_basis:"full_context_upper_bound",capacity:{daily_remaining_usd:2,total_remaining_usd:1,daily_after_forecast_usd:1,total_after_forecast_usd:0,soft_limit_percent:80,warnings:["cumulative"]}};
+ assert.equal(parseQuote(q).capacity?.total_after_forecast_usd,0);assert.throws(()=>parseQuote({...q,capacity:{...q.capacity,warnings:[]}}));
+ const ledger=costReport(0.004).finops!,entry={...ledger.entries[0],input_tokens:1000,output_tokens:100,cached_input_tokens:400,uncached_input_tokens:600,reasoning_output_tokens:25,pricing_method:"cache_tiered"};
+ assert.equal(parseFinOpsLedger({...ledger,entries:[entry]}).entries[0].pricing_method,"cache_tiered");
+ assert.throws(()=>parseFinOpsLedger({...ledger,entries:[{...entry,cached_input_tokens:null}]}));
+});
