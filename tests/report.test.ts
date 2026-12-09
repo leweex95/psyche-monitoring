@@ -93,3 +93,13 @@ test("provider rollups preserve missing tokens and actual charges",()=>{
  const g=providerBreakdown(parseFinOpsHistory(raw).runs)[0];assert.equal(g.input,100);assert.equal(g.output,null);assert.equal(g.estimated,null);assert.equal(g.durationSum,20);
  assert.throws(()=>parseFinOpsHistory({...raw,runs:[{...run,provider_groups:[{...group,actual_cost_usd:0}]}]}));
 });
+
+import {parseSnapshot as parseAlertSnapshot} from "../src/direct.ts";
+test("alert disposition validates timestamps and retains legacy unavailable state",()=>{
+ const row={id:"42",workflow_id:"w",status:"error",trigger:"manual",started_ms:1000,stopped_ms:2000,data_kind:null,decision:null,output_available:false};
+ const alert={kind:"execution_failure",message:"Observed failure",evidence_id:"a".repeat(64),status:"acknowledged",acknowledged_ms:3000,resolved_ms:null};
+ const raw={connected:true,endpoint:"http://127.0.0.1:5678",last_sync_ms:3000,error:null,limited:false,live_enabled:false,workflows:[],launches:[],alerts:[{...row,alert}]};
+ assert.equal(parseAlertSnapshot(raw).alerts[0].alert.status,"acknowledged");
+ assert.throws(()=>parseAlertSnapshot({...raw,alerts:[{...row,alert:{...alert,status:"resolved"}}]}));
+ assert.equal(parseAlertSnapshot({...raw,alerts:[{...row,alert:{kind:alert.kind,message:alert.message}}]}).alerts[0].alert.status,"unavailable");
+});

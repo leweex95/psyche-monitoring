@@ -11,14 +11,15 @@ export type DataKind="fixture"|"offline_evaluation"|"live";
 export type WorkflowKind="provider"|"safety"|"retrieval"|"safety-live"|ModelKind;
 export interface Execution {id:string;workflow_id:string;status:string;trigger:string;started_ms:number|null;stopped_ms:number|null;data_kind:DataKind|null;decision:string|null;output_available:boolean}
 export interface Workflow {id:string;name:string;active:boolean;kind:WorkflowKind|null;managed:boolean;schedule:boolean;latest:Execution|null}
-export interface Alert extends Execution {alert:{kind:string;message:string}}
+export interface AlertEvidence {kind:string;message:string;evidence_id:string|null;status:"open"|"acknowledged"|"resolved"|"unavailable";acknowledged_ms:number|null;resolved_ms:number|null}
+export interface Alert extends Execution {alert:AlertEvidence}
 export interface Launch {workflow_id:string;mode:string;created_ms:number;status:string;execution_id:string|null}
 export interface Snapshot {connected:boolean;endpoint:string;last_sync_ms:number|null;error:string|null;limited:boolean;live_enabled:boolean;workflows:Workflow[];alerts:Alert[];launches:Launch[]}
 export interface OperationsData {schema_version:1;connected:boolean;last_sync_ms:number|null;discovery_limited:boolean;history_limit:number;history_at_capacity:boolean;executions:Execution[]}
 export interface EvaluationSuite {id:string;operation:string;evaluator_version:string;engine_live_supported:boolean;monitor_dispatch_supported:boolean}
 export type Output=Report|SafetyReport|RetrievalReport|LiveSafetyReport|ModelEvaluation;
 export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[];source:string;observed_ms:number;output_state:string;output:Output|null;evaluation_progress?:RetrievalReport|null;model_evaluation_progress?:ModelEvaluation|null;live_safety_progress?:LiveSafetyReport|null}
-export interface Inspection extends Omit<Execution,"data_kind"|"decision"|"output_available">{detail:Detail|null;alert:{kind:string;message:string}|null}
+export interface Inspection extends Omit<Execution,"data_kind"|"decision"|"output_available">{detail:Detail|null;alert:AlertEvidence|null}
 export type LivePlan={mode:"live";authorized:true;profiles:string[];openai_model:string;repetitions:number;max_output_tokens:number};
 export type LaunchPlan={mode:"safety"|"retrieval"}|LivePlan|{mode:ModelKind|"safety-live";authorized:true};
 const idPattern=/^[A-Za-z0-9_-]{1,96}$/;
@@ -43,7 +44,14 @@ function execution(v:unknown):Execution{
  const o=obj(v);const kind=optional(o.data_kind);require(kind===null||kinds.has(kind),"Invalid data provenance");
  return {...base(o),data_kind:kind as DataKind|null,decision:optional(o.decision),output_available:bool(o.output_available)};
 }
-function alert(v:unknown){const o=obj(v);return {kind:str(o.kind),message:str(o.message,300)}}
+function alert(v:unknown):AlertEvidence{
+ const o=obj(v),common={kind:str(o.kind),message:str(o.message,300)};
+ if(o.evidence_id===undefined&&o.status===undefined)return {...common,evidence_id:null,status:"unavailable",acknowledged_ms:null,resolved_ms:null};
+ const evidence_id=str(o.evidence_id,64),status=str(o.status),acknowledged_ms=time(o.acknowledged_ms),resolved_ms=time(o.resolved_ms);
+ require(/^[a-f0-9]{64}$/.test(evidence_id)&&["open","acknowledged","resolved"].includes(status),"Invalid alert identity");
+ require(status==="open"?acknowledged_ms===null&&resolved_ms===null:status==="acknowledged"?acknowledged_ms!==null&&resolved_ms===null:acknowledged_ms!==null&&resolved_ms!==null&&resolved_ms>=acknowledged_ms,"Invalid alert state");
+ return {...common,evidence_id,status:status as AlertEvidence["status"],acknowledged_ms,resolved_ms};
+}
 export function parseSnapshot(v:unknown):Snapshot{
  const o=obj(v);const endpoint=str(o.endpoint);require(/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(endpoint),"Invalid loopback endpoint");
  const workflows=arr(o.workflows,500).map(v=>{const w=obj(v);const kind=optional(w.kind);require(kind===null||kind==="provider"||kind==="safety"||kind==="retrieval"||kind==="safety-live"||isModelKind(kind),"Invalid workflow type");
@@ -103,6 +111,7 @@ export class DirectClient{
  async connect(key:string){return parseSnapshot(await this.request("connect",{api_key:key}))}
  async disconnect(){return parseSnapshot(await this.request("disconnect",{}))}
  async refresh(){return parseSnapshot(await this.request("refresh",{}))}
+ async alertAction(executionId:string,evidenceId:string,action:"acknowledge"|"resolve"){require(/^[a-f0-9]{64}$/.test(evidenceId),"Invalid alert identity");return parseSnapshot(await this.request("alert-action",{execution_id:eid(executionId),evidence_id:evidenceId,action}))}
  async history(wid:string){return arr(await this.request("history/"+id(wid)),1000).map(execution).filter(e=>e.workflow_id===wid&&e.data_kind!=="fixture")}
  async inspect(executionId:string){return parseInspection(await this.request("execution/"+eid(executionId)),executionId)}
  async install(kind:WorkflowKind,schedule:boolean){return obj(await this.request("install",{kind,schedule,authorized:true}))}
