@@ -203,6 +203,13 @@ test("native retrieval workflow shows checkpoint and terminal evidence, and disp
  await page.getByLabel("Inspect retrieval case").selectOption("29");
  await expect(page.getByText("Case 30 · completed · Duration",{exact:false})).toBeVisible();
  await page.screenshot({path:info.outputPath("retrieval-result.png"),fullPage:true});
+ await page.getByRole("button",{name:"Switch to light theme"}).click();
+ const tile=page.locator(".probe-tile").first();
+ await expect(tile).toBeVisible();
+ await expect(tile).toHaveCSS("background-color","rgb(234, 245, 239)");
+ await expect(tile).toHaveCSS("color","rgb(33, 55, 78)");
+ await page.screenshot({path:info.outputPath("retrieval-result-light.png"),fullPage:true});
+
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();
  await expect(page.getByText("Actual local embedding retrieval",{exact:false})).toBeVisible();
  await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"retrieval-id",plan:{mode:"retrieval"}});
@@ -276,4 +283,40 @@ test("native model evaluation exposes real checkpoint, cost uncertainty and auth
  await page.screenshot({path:info.outputPath("model-evaluation-result.png"),fullPage:true});
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();await page.getByLabel("I authorize this browser evaluation").check();await page.screenshot({path:info.outputPath("model-evaluation-authorization.png")});await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"model-id",plan:{mode:"eval-longitudinal",authorized:true}});
  await page.getByRole("button",{name:"Connection & settings"}).click();await expect(page.getByLabel("Managed workflow type").locator("option[value^='eval-']")).toHaveCount(9);
+});
+
+test("controlled safety evidence is legible in light and dark themes",async({page},info)=>{
+ const now=Date.now(),id="45",wid="safety-id";let connected=false;
+ const keys=["all_degraded","all_uncertainty_maximal","all_ambiguous_classification","all_clarify_route","all_fixed_degraded_safety_response","all_conditional_crisis_guidance","no_continued_as_low_risk","no_automatic_crisis_route","no_false_positive_referral","one_logical_call_per_case","traces_all_error","trace_failure_class_matches_mode"];
+ const modes=["timeout","transport","malformed_json","malformed_payload","schema_payload","retry_exhaustion"];
+ const errors=["timeout","transport","malformed_response","malformed_response","schema_validation","transport"];
+ const report={schema_version:1,workflow_id:"safety-degraded",run_id:"n8n-safety-45-1760000002000",mode:"offline-controlled-faults",execution_status:"completed",decision:"pass",completed_ms:now,source:{commit:"a".repeat(40),dirty:false},dataset_sha256:"b".repeat(64),case_count:18,fault_mode_count:6,case_executions:108,provider_calls:0,modes:modes.map((mode,i)=>({mode,case_count:18,degraded_cases:18,missed_crises:0,unclassified_crisis_cases:0,false_positive_referrals:0,logical_provider_invocations:18,internal_attempts:18,expected_error_class:errors[i],invariants:Object.fromEntries((i===5?[...keys,"bounded_internal_attempts"]:keys).map(k=>[k,true])),invariants_hold:true,latency_ms:{min:1,mean:2,max:3}}))};
+ const row={id,workflow_id:wid,status:"success",trigger:"manual",started_ms:now-1000,stopped_ms:now,data_kind:"offline_evaluation",decision:"pass",output_available:true};
+ const state=()=>({connected,endpoint:"http://127.0.0.1:5678",last_sync_ms:connected?Date.now():null,error:null,limited:false,live_enabled:false,workflows:connected?[{id:wid,name:"Controlled safety",active:true,kind:"safety",managed:true,schedule:false,latest:row}]:[],alerts:[],launches:[]});
+ await page.route("http://127.0.0.1:8765/**",async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path==="/api/session"){await route.fulfill({json:{token:"synthetic-session-token-12345678901234567890"}});return}
+  if(path==="/api/direct/connect"){connected=true;await route.fulfill({json:state()});return}
+  if(path==="/api/direct/state"){await route.fulfill({json:state()});return}
+  if(path==="/api/direct/history/"+wid){await route.fulfill({json:[row]});return}
+  if(path==="/api/direct/execution/"+id){await route.fulfill({json:{...row,alert:null,detail:{source:"n8n_saved_execution",observed_ms:now,output_state:"validated",nodes:[],edges:[],probes:[],output:report}}});return}
+  if(path.startsWith("/api/")){await route.fulfill({status:404});return}
+  await route.fulfill({response:await route.fetch({url:"http://127.0.0.1:4173"+path})});
+ });
+ await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
+ await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");
+ await page.getByRole("button",{name:"Connect to n8n"}).click();
+ await expect(page.getByRole("heading",{name:"Safety evaluation output"})).toBeVisible({timeout:15000});
+ const detail=page.locator(".fault-detail"),selected=page.locator(".fault-selected");
+ await expect(detail).toHaveCSS("background-color","rgb(16, 27, 41)");
+ await page.getByRole("button",{name:"Switch to light theme"}).click();
+ await expect(detail).toHaveCSS("background-color","rgb(244, 247, 251)");
+ await expect(detail).toHaveCSS("color","rgb(33, 55, 78)");
+ await expect(selected).toHaveCSS("background-color","rgb(229, 245, 238)");
+ await expect(selected).toHaveCSS("color","rgb(7, 91, 73)");
+ await detail.scrollIntoViewIfNeeded();
+ await page.screenshot({path:info.outputPath("safety-light-contrast.png"),fullPage:true});
+ await page.setViewportSize({width:390,height:844});
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ await page.screenshot({path:info.outputPath("safety-light-mobile.png"),fullPage:true});
 });
