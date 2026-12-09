@@ -26,7 +26,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
    if(url.pathname==="/api/direct/budget"){await route.fulfill({json:budgetState});return}
    if(url.pathname==="/api/direct/budget-settings"){budgetPosted=req.postDataJSON();await route.fulfill({json:budgetState});return}
    if(url.pathname==="/api/direct/budget-quote"){await route.fulfill({json:{schema_version:1,currency:"USD",allowed:quoteAllowed,reason:quoteAllowed?null:"budget_limit_exceeded",reservation_usd:18.878976,daily_reserved_usd:0,max_run_usd:30,max_daily_reserved_usd:60,total_reserved_usd:5,max_total_reserved_usd:quoteAllowed?60:20,pricing_version:"a".repeat(64),bound_basis:"full_context_upper_bound",capacity:{daily_remaining_usd:60,total_remaining_usd:quoteAllowed?55:15,daily_after_forecast_usd:41.121024,total_after_forecast_usd:quoteAllowed?36.121024:0,soft_limit_percent:80,warnings:quoteAllowed?[]:["cumulative"]}}});return}
-   if(url.pathname==="/api/direct/finops"){await route.fulfill({json:{schema_version:1,currency:"USD",connected:connected&&!offline,last_sync_ms:Date.now(),limited:false,runs:finished?[{...complete(),estimated_cost_usd:0.004,actual_cost_usd:null,priced_attempts:1,unpriced_or_indeterminate_attempts:0,coverage:"complete",pricing_version:"a".repeat(64)}]:[]}});return}
+   if(url.pathname==="/api/direct/finops"){await route.fulfill({json:{schema_version:1,currency:"USD",connected:connected&&!offline,last_sync_ms:Date.now(),limited:false,runs:finished?[{...complete(),estimated_cost_usd:0.004,actual_cost_usd:null,priced_attempts:1,unpriced_or_indeterminate_attempts:0,coverage:"complete",pricing_version:"a".repeat(64),provider_groups:[{provider:"deepseek",requested_model:"deepseek-flash",served_model:"deepseek-flash",evidence_kind:"provider_probe",potential_attempts:1,observed_attempts:1,passed_probes:1,failed_probes:0,returned_invocations:null,failed_invocations:null,indeterminate_attempts:0,duration_samples:1,duration_sum_ms:1200,input:{sum:1000,observed:1},output:{sum:100,observed:1},priced_attempts:1,estimated_cost_usd:0.004,actual_cost_usd:null}]}]:[]}});return}
    if(url.pathname==="/api/direct/evaluations"){await route.fulfill({json:{schema_version:1,suites:[{id:"retrieval-local",operation:"retrieval",evaluator_version:"synthetic-v1",engine_live_supported:false,monitor_dispatch_supported:false}]}});return}
    if(url.pathname==="/api/direct/history/provider-id"){await route.fulfill({json:external?finished?[complete(),baselineRow]:[complete()]:[]});return}
    if(url.pathname==="/api/direct/history/other-id"){await route.fulfill({json:[]});return}
@@ -109,6 +109,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByText("Budget policy saved.",{exact:false})).toBeVisible();
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
  await page.screenshot({path:info.outputPath("finops-budget-policy.png"),fullPage:true});
+ await expect(page.getByRole("table",{name:"Provider and model accounting"})).toBeVisible();
  await page.screenshot({path:info.outputPath("finops-dark.png"),fullPage:true});
  await page.getByRole("button",{name:"Switch to light theme"}).click();
  await page.screenshot({path:info.outputPath("finops-light.png"),fullPage:true});

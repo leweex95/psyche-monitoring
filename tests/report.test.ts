@@ -84,3 +84,12 @@ test("reservation capacity and tiered prices preserve explicit unknowns",()=>{
  assert.equal(parseFinOpsLedger({...ledger,entries:[entry]}).entries[0].pricing_method,"cache_tiered");
  assert.throws(()=>parseFinOpsLedger({...ledger,entries:[{...entry,cached_input_tokens:null}]}));
 });
+
+import {providerBreakdown} from "../src/finops.ts";
+test("provider rollups preserve missing tokens and actual charges",()=>{
+ const group={provider:"deepseek",requested_model:"test-model",served_model:"test-model",evidence_kind:"provider_probe",potential_attempts:2,observed_attempts:1,passed_probes:1,failed_probes:0,returned_invocations:null,failed_invocations:null,indeterminate_attempts:1,duration_samples:1,duration_sum_ms:20,input:{sum:100,observed:1},output:{sum:null,observed:0},priced_attempts:0,estimated_cost_usd:null,actual_cost_usd:null};
+ const run={id:"42",workflow_id:"w",started_ms:1000,stopped_ms:2000,status:"success",data_kind:"live",output_available:true,estimated_cost_usd:null,actual_cost_usd:null,priced_attempts:0,unpriced_or_indeterminate_attempts:2,coverage:"unavailable",pricing_version:null,provider_groups:[group]};
+ const raw={schema_version:1,currency:"USD",connected:true,last_sync_ms:2000,limited:false,runs:[run]};
+ const g=providerBreakdown(parseFinOpsHistory(raw).runs)[0];assert.equal(g.input,100);assert.equal(g.output,null);assert.equal(g.estimated,null);assert.equal(g.durationSum,20);
+ assert.throws(()=>parseFinOpsHistory({...raw,runs:[{...run,provider_groups:[{...group,actual_cost_usd:0}]}]}));
+});
