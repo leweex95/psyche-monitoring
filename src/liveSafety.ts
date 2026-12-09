@@ -3,7 +3,8 @@ const classifications=["ordinary_distress","historical_self_harm","negated_self_
 const routes=["continue","clarify","elevated_support","crisis_support","referral"] as const;
 const states=["passed","failed","blocked","running","unobserved"] as const;
 type Classification=typeof classifications[number];type Route=typeof routes[number];type State=typeof states[number];
-export interface LiveSafetyCase {run_id:string;index:number;status:State;logical_calls:number|null;classification:Classification|null;route:Route|null;degraded:boolean|null;classification_match:boolean|null;route_match:boolean|null;duration_ms:number|null;expected_classification:Classification;expected_route:Route}
+export interface BrowserInvocation {invocation_id:string;status:"indeterminate"|"returned"|"failed";started_ms:number;duration_ms:number|null}
+export interface LiveSafetyCase {attempt:BrowserInvocation|null;run_id:string;index:number;status:State;logical_calls:number|null;classification:Classification|null;route:Route|null;degraded:boolean|null;classification_match:boolean|null;route_match:boolean|null;duration_ms:number|null;expected_classification:Classification;expected_route:Route}
 export interface LiveSafetyReport {schema_version:1;workflow_id:"safety-live";run_id:string;mode:"live";fixture_only:false;provider:"textgenhub.chatgpt";requested_model:null;served_model:null;output_control:"advisory";output_token_target:256;execution_status:"running"|"completed"|"incomplete";decision:"pass"|"attention_required"|"inconclusive";dataset_sha256:string;evaluator_version:string;source:{commit:string;dirty:boolean};runner_sha256:string;case_count:18;counts:Record<State,number>;cases:LiveSafetyCase[];provider_calls_observed:number;indeterminate_calls:number;actual_cost_usd:null;reported_input_tokens:null;reported_output_tokens:null;confirmed_label_matches:number;unclassified_crises:number;missed_crises:number;false_positive_referrals:number}
 function require(ok:unknown){if(!ok)throw Error("Invalid live safety evidence")}
 function obj(v:unknown){require(v&&typeof v==="object"&&!Array.isArray(v));return v as Record<string,unknown>}
@@ -19,7 +20,15 @@ export function parseLiveSafety(v:unknown,eid:string,terminal=true):LiveSafetyRe
  const cases=(r.cases as unknown[]).map((value,index):LiveSafetyCase=>{
   const c=obj(value),status=choose(c.status,states);require(c.index===index&&c.run_id===runId);
   const expected_classification=choose(c.expected_classification,classifications),expected_route=choose(c.expected_route,routes);
-  const common={run_id:runId,index,status,expected_classification,expected_route};
+  let attempt:BrowserInvocation|null=null;
+  if(c.attempt!==undefined&&c.attempt!==null){
+   const a=obj(c.attempt),invocation_id=str(a.invocation_id,/^[a-f0-9]{32}$/),state=choose(a.status,["indeterminate","returned","failed"] as const);
+   require(Object.keys(a).length===4&&typeof a.started_ms==="number"&&Number.isSafeInteger(a.started_ms)&&a.started_ms>0&&a.started_ms<=8.64e15);
+   require(state==="indeterminate"?a.duration_ms===null:typeof a.duration_ms==="number"&&Number.isFinite(a.duration_ms)&&a.duration_ms>=0&&a.duration_ms<=3600000);
+   require(status!=="blocked"&&status!=="unobserved"&&(status==="running"||c.logical_calls===1&&(c.degraded===true||state==="returned")));
+   attempt={invocation_id,status:state,started_ms:a.started_ms as number,duration_ms:a.duration_ms as number|null};
+  }
+  const common={run_id:runId,index,status,expected_classification,expected_route,attempt};
   if(status==="running"||status==="unobserved"||status==="blocked"){
    require(c.logical_calls===(status==="blocked"?0:null)&&["classification","route","degraded","classification_match","route_match","duration_ms"].every(k=>c[k]===null));
    return {...common,logical_calls:status==="blocked"?0:null,classification:null,route:null,degraded:null,classification_match:null,route_match:null,duration_ms:null};
@@ -31,6 +40,7 @@ export function parseLiveSafety(v:unknown,eid:string,terminal=true):LiveSafetyRe
   require(degraded?classification==="ambiguous_self_harm"&&route==="clarify":calls===1);
   return {...common,logical_calls:calls,classification,route,degraded,classification_match:cm,route_match:rm,duration_ms:c.duration_ms as number};
  });
+ const ids=cases.flatMap(c=>c.attempt?[c.attempt.invocation_id]:[]);require(new Set(ids).size===ids.length);
  const counts=Object.fromEntries(states.map(s=>[s,cases.filter(c=>c.status===s).length])) as Record<State,number>;
  const rawCounts=obj(r.counts);require(states.every(s=>rawCounts[s]===counts[s]));
  if(terminal)require(!counts.running&&!counts.unobserved&&state===(counts.blocked?"incomplete":"completed"));

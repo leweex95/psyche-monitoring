@@ -60,3 +60,19 @@ test("FinOps preserves reported cache and reasoning subsets and rejects impossib
 
 import {compatibleModelEvaluation,modelMetricDelta} from "../src/modelEvaluation.ts";
 test("model benchmark comparison requires matching workload and measured complete coverage",()=>{const r=parseModelEvaluation(modelReport(true),"44"),old={...r,metrics:[{...r.metrics[0],value:0.6}]};assert(compatibleModelEvaluation(r,old));assert.equal(modelMetricDelta(r,old,r.metrics[0])?.toFixed(2),"-0.10");assert.equal(modelMetricDelta(r,{...old,runner_sha256:"e".repeat(64)},r.metrics[0]),null);assert.equal(modelMetricDelta(r,{...old,source:{...old.source,dirty:true}},r.metrics[0]),null);assert.equal(modelMetricDelta(r,{...old,metrics:[{...old.metrics[0],status:"partial"}]},r.metrics[0]),null);assert.equal(modelMetricDelta(r,{...old,metrics:[{...old.metrics[0],observations:0}]},r.metrics[0]),null);assert.equal(modelMetricDelta(r,{...old,browser_cost:{...old.browser_cost,indeterminate_invocations:1}},r.metrics[0]),null)});
+
+test("native attempt identity and duration evidence preserves historical nulls and rejects malformed records",()=>{
+ const ledger={schema_version:1,currency:"USD",pricing_version:null,pricing_effective_at:null,estimated_cost_usd:null,actual_cost_usd:null,priced_attempts:0,unpriced_or_indeterminate_attempts:1,coverage:"unavailable",entries:[{index:0,provider:"deepseek",requested_model:"deepseek-flash",served_model:null,probe:"generation",status:"indeterminate",logical_calls:null,input_tokens:null,output_tokens:null,usage_source:"unknown",retry_count:null,estimated_cost_usd:null,actual_cost_usd:null}]};
+ assert.equal(parseFinOpsLedger(ledger).entries[0].attempt,null);
+ const attempt={request_id:"12345678-1234-1234-1234-123456789abc",transport_state:"admitted",admitted_at_ms:1000,http_status:null,headers_elapsed_ms:null,duration_ms:null};
+ const withAttempt={...ledger,entries:[{...ledger.entries[0],attempt}]};
+ assert.deepEqual(parseFinOpsLedger(withAttempt).entries[0].attempt,attempt);
+ assert.throws(()=>parseFinOpsLedger({...withAttempt,entries:[{...ledger.entries[0],attempt:{...attempt,http_status:200}}]}));
+ const browser={invocation_id:"a".repeat(32),status:"returned",started_ms:1000,duration_ms:2};
+ const safety={...liveSafetyReport,cases:liveSafetyReport.cases.map((c,i)=>i===0?{...c,attempt:browser}:c)};
+ assert.deepEqual(parseLiveSafety(safety,"43").cases[0].attempt,browser);
+ assert.equal(parseLiveSafety(liveSafetyReport,"43").cases[0].attempt,null);
+ const raw=modelReport(true);const model={...raw,cases:raw.cases.map(c=>({...c,attempts:c.attempts.map(a=>({...a,invocation_id:browser.invocation_id}))}))};
+ assert.equal(parseModelEvaluation(model,"44").cases[0].attempts[0].invocation_id,browser.invocation_id);
+ assert.equal(parseModelEvaluation(raw,"44").cases[0].attempts[0].invocation_id,null);
+});
