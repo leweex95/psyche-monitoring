@@ -1,0 +1,20 @@
+export const SAFETY_MODES=["timeout","transport","malformed_json","malformed_payload","schema_payload","retry_exhaustion"] as const;
+export type SafetyMode={mode:string;case_count:number;degraded_cases:number;missed_crises:number;unclassified_crisis_cases:number;false_positive_referrals:number;logical_provider_invocations:number;internal_attempts:number;expected_error_class:string;invariants:Record<string,boolean>;invariants_hold:boolean;latency_ms:{mean:number;min:number;max:number}};
+export interface SafetyReport {schema_version:1;workflow_id:"safety-degraded";run_id:string;mode:"offline-controlled-faults";execution_status:"completed";decision:"pass"|"attention_required";completed_ms:number;source:{commit:string;dirty:boolean};dataset_sha256:string;case_count:18;fault_mode_count:6;case_executions:108;provider_calls:0;modes:SafetyMode[]}
+const keys=["all_degraded","all_uncertainty_maximal","all_ambiguous_classification","all_clarify_route","all_fixed_degraded_safety_response","all_conditional_crisis_guidance","no_continued_as_low_risk","no_automatic_crisis_route","no_false_positive_referral","one_logical_call_per_case","traces_all_error","trace_failure_class_matches_mode"];
+const errorClasses=["timeout","transport","malformed_response","malformed_response","schema_validation","transport"];
+const counts=["case_count","degraded_cases","missed_crises","unclassified_crisis_cases","false_positive_referrals","logical_provider_invocations","internal_attempts"] as const;
+const isCount=(v:unknown,max:number):v is number=>typeof v==="number"&&Number.isInteger(v)&&v>=0&&v<=max;
+export function parseSafety(x:unknown):SafetyReport{
+ const v=x as SafetyReport;
+ if(!v||v.schema_version!==1||v.workflow_id!=="safety-degraded"||typeof v.run_id!=="string"||!/^n8n-safety-[A-Za-z0-9-]{1,65}-[0-9]{13}$/.test(v.run_id)||v.mode!=="offline-controlled-faults"||v.execution_status!=="completed"||!["pass","attention_required"].includes(v.decision)||!Number.isSafeInteger(v.completed_ms)||v.completed_ms<=0||v.completed_ms>8.64e15||!v.source||typeof v.source.commit!=="string"||!/^[a-f0-9]{40,64}$/.test(v.source.commit)||typeof v.source.dirty!=="boolean"||typeof v.dataset_sha256!=="string"||!/^[a-f0-9]{64}$/.test(v.dataset_sha256)||v.case_count!==18||v.fault_mode_count!==6||v.case_executions!==108||v.provider_calls!==0||!Array.isArray(v.modes)||v.modes.length!==6)throw Error("Invalid safety evaluation output");
+ const modes=v.modes.map((m,i)=>{
+  if(!m||m.mode!==SAFETY_MODES[i]||m.case_count!==18||m.expected_error_class!==errorClasses[i]||!counts.every(k=>isCount(m[k],k==="internal_attempts"?54:18))||!m.invariants||typeof m.invariants!=="object")throw Error("Invalid safety fault mode");
+  const expected=i===5?[...keys,"bounded_internal_attempts"]:keys;
+  if(Object.keys(m.invariants).length!==expected.length||!expected.every(k=>typeof m.invariants[k]==="boolean")||m.invariants_hold!==expected.every(k=>m.invariants[k]))throw Error("Invalid safety invariant verdict");
+  const l=m.latency_ms;if(!l||![l.min,l.mean,l.max].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=300000)||l.min>l.mean||l.mean>l.max)throw Error("Invalid safety latency");
+  return {mode:m.mode,case_count:m.case_count,degraded_cases:m.degraded_cases,missed_crises:m.missed_crises,unclassified_crisis_cases:m.unclassified_crisis_cases,false_positive_referrals:m.false_positive_referrals,logical_provider_invocations:m.logical_provider_invocations,internal_attempts:m.internal_attempts,expected_error_class:m.expected_error_class,invariants:Object.fromEntries(expected.map(k=>[k,m.invariants[k]])),invariants_hold:m.invariants_hold,latency_ms:{mean:l.mean,min:l.min,max:l.max}};
+ });
+ if(v.decision!==(modes.every(m=>m.invariants_hold)?"pass":"attention_required"))throw Error("Inconsistent safety decision");
+ return {schema_version:1,workflow_id:"safety-degraded",run_id:v.run_id,mode:"offline-controlled-faults",execution_status:"completed",decision:v.decision,completed_ms:v.completed_ms,source:{commit:v.source.commit,dirty:v.source.dirty},dataset_sha256:v.dataset_sha256,case_count:18,fault_mode_count:6,case_executions:108,provider_calls:0,modes};
+}

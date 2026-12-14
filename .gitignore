@@ -5,6 +5,3 @@ test-results/
 .env*
 *.local
 public/data/*.json
-
-__pycache__/
-.ci-psyche/

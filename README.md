@@ -1,27 +1,36 @@
 # Psyche Monitoring
 
-Provider benchmark observatory for Psyche. Public Pages is a read-only browser report viewer. The optional native Windows loopback operator runs real n8n fixture workflows and synchronizes local benchmark reports. No personal data, credentials, raw prompts or automatic uploads.
-
-## Local operator (Windows)
-
-Keep the trusted `psyche` and `psyche-monitoring` checkouts as sibling folders. Update both repositories. Prerequisites: Psyche's existing `.venv`, Node 22.12+, npm, globally installed native n8n (tested target 2.8.4). From the monitoring checkout:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\start.ps1
-```
-
-If the checkouts are not siblings, pass `-PsychePath C:\path\to\psyche` once at startup. The launcher builds the frontend and starts the private loopback console at **http://127.0.0.1:8765/psyche-monitoring/**. Open that URL and select **Run fixture benchmark**. No workflow reimport, API key or node edits required. It imports the trusted local workflow into an isolated temporary n8n profile, executes it through the n8n CLI and shows recorded probe outcomes as they appear. It never uses the existing n8n database or exposes a webhook. All calls are fixture-only and zero-cost. The fixed 18-probe experiment is the only allowed execution. No arbitrary commands, paths or model settings accepted from the browser.
-
-The report history is synchronized from Psyche's ignored `evals/results/n8n-provider/<run-id>/report.json`. New operator runs retain the exact n8n classification envelope as `monitoring-report.json` beside the original report, so transport metrics survive refresh. A manual report file without transport fields displays unavailable transport evidence. The latest 200 directories and up to 8 MB of reports are read; nothing is uploaded. The process permits one benchmark at a time. Close the console terminal to stop it; in-flight fixture runs may finish first.
-
-Security boundary: trusted local Windows account only; the server binds to 127.0.0.1, rejects nonlocal Host/API Origin, uses a per-process in-memory session token and accepts only a fixed fixture request. Do not proxy it to the internet or share the session token. Public Pages cannot dispatch local jobs. Authenticated access from other devices requires a separate private control plane. Both repositories are public; do not attach a credential-bearing self-hosted runner to them. Paid live provider calls remain disabled until explicit authorization and budget acceptance.
+Private, same-origin native n8n operations console for Psyche. Public Pages is an access notice only: it never loads reports, fixture history, remote execution controls or private data. No prompts, conversations, API credentials or operational reports are published.
 
 ## Local development
 
-Node 22.12+; run `npm install`, `npm run dev`, `npm test`, `npm run build`. Browser tests: `npx playwright install chromium`, then `npm run test:browser`. Bridge tests: `python -m unittest discover -s tests -p test_local_console.py`. The native Windows CI job installs n8n and exercises the actual workflow using a pinned public Psyche checkout and synthetic data.
+Node 22.12+; run `npm install`, `npm test`, `npm run build`. Browser tests: `npx playwright install chromium`, then `npm run test:browser`. Authored synthetic fixture data is restricted to tests; browser CI does not establish real provider or local-machine acceptance.
 
-## Import reports and deployment
+## Private local console
 
-The public site continues to support file or paste imports of report schema v1, held only in browser memory. Reload clears manually imported data; the local operator reloads persistent benchmark history from disk. Examples are authored synthetic data, not a local execution. Fixture and live results are distinct; missing metrics are unavailable, not zero. Historical comparison requires matching contract, groups and runner hash.
+Use a local Psyche checkout with this repository checked out beside it. From Psyche, start the n8n instance and monitoring service in separate PowerShell terminals:
 
-GitHub Pages deploys the static dist directory from master. Never commit actual local reports or secrets. CI screenshots are available as workflow artifacts.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\integrations\n8n\start.ps1
+powershell -ExecutionPolicy Bypass -File .\integrations\n8n\start-monitoring.ps1
+```
+
+Open [the exact loopback console](http://127.0.0.1:8765/psyche-monitoring/). In n8n Settings > n8n API, create a key with workflow/execution read access and workflow create/activate access only if installing managed copies. Enter the key in Connection & settings; it remains in backend memory. No public API calls are made in private mode.
+
+Install versioned managed workflows through the UI. The service creates separate copies and never overwrites unrelated workflows. The inventory includes provider reliability, degraded safety, live TextGenHub safety, local retrieval and nine model-evaluation workflows. The registered evaluation catalog distinguishes engine capabilities from available native adapters; an unavailable adapter is not executable.
+
+Run eligible workflows independently in n8n or from the monitoring UI. Paid provider runs require both launchers' explicit `-AllowLive` host opt-in, per-run authorization, a valid tariff and monetary policy, and a permitted server-side reservation. TextGenHub requires `-AllowTextGenHub` on the n8n launcher; optional unattended execution additionally requires `-AllowTextGenHubUnattended`. TextGenHub output-length and format targets are advisory, not hard token caps. No paid schedules or automatic paid retries. Scheduled browser evaluations share an exclusive lease; waiting is not model progress, and uncertain claims are never silently retried. Actual throughput is unverified. Local retrieval and longitudinal R4 need a separately provisioned supported local embedding model.
+
+## Evidence and FinOps
+
+The console discovers real n8n workflows and executions, follows observed native node/case/request progress, and displays only validated outputs correlated to the exact execution. Missing, stale, interrupted and unobserved evidence stays explicit. Unrelated workflow payloads are not retrieved. The private history, alerts and compatible comparisons use validated observed evidence, not CI fixture reports.
+
+FinOps exposes retained provider usage, estimated cost, pricing provenance and per-probe token subsets when reported, including cache and reasoning counts. Missing usage and actual charges remain unavailable, never zero. Flat USD tariff estimates are not invoices; cache-tiered pricing and invoice reconciliation are not implemented. Browser/subscription and local compute charges are not inferred from zero marginal API charge. Budget settings and preflight quotes use conservative durable reservations; a token cap alone is not a billing guarantee. The optional aggregate reservation ceiling includes retained reservations across UTC days. Do not reset the ledger or increase an acceptance ceiling to obtain a passing quote.
+
+Refer to Psyche's [provider architecture](https://github.com/leweex95/psyche/blob/main/docs/PROVIDER_ARCHITECTURE.md) and [testing criteria](https://github.com/leweex95/psyche/blob/main/docs/TESTING.md) for the execution contract and acceptance procedure. Target Windows installation, actual inference and provider billing remain separate from fixture CI.
+
+## Deployment
+
+In repository Settings > Pages, select GitHub Actions as the source. The master workflow builds, tests and publishes the static dist directory. CI screenshots are available as workflow artifacts. Public deployment does not expose the private operator or its reports.
+
+Historical local fixture bridge (PR #2) has been superseded by the native same-origin console and the backend-owned launchers. The old bridge, fixed fixture dispatch UI and separate public report synchronization are intentionally not restored. The public access-notice regression now checks for any API or WebSocket traffic and browser storage, not merely GitHub requests.

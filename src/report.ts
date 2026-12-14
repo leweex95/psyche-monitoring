@@ -1,3 +1,4 @@
+import {parseFinOpsLedger,type FinOpsLedger} from "./finops.ts";
 // Browser-only projection of the n8n provider benchmark schema. Do not retain arbitrary fields.
 export type Mode = "fixture" | "live";
 export type Counts = Record<string, number>;
@@ -19,7 +20,7 @@ export interface Report {
   groups: Group[]; comparison: {baseline_run_id: string | null; regressions: string[]; missing_evidence: string[]};
   workflow_transport: {expected: number; observed: number; errors: number; statuses: Counts} | null;
   source: {commit: string; dirty: boolean}; contract: {probe_version: string; mode: Mode; repetitions: number; timeout_seconds: number; max_output_tokens: number};
-  attention_required: boolean; latency_method: string; runner_sha256: string;
+  attention_required: boolean; latency_method: string; runner_sha256: string; finops?: FinOpsLedger|null;
 }
 type Obj = Record<string, unknown>;
 function obj(x: unknown, name: string): Obj {
@@ -67,12 +68,15 @@ export function parseReport(x: unknown): Report {
   const groups=r.groups.map(group), planned=num(r.planned_probes,"planned probes"), status_counts=counts(r.status_counts,"status counts");
   if(planned<1||planned>120||groups.reduce((a,g)=>a+g.planned,0)!==planned||Object.values(status_counts).reduce((a,b)=>a+b,0)!==planned) throw Error("Inconsistent probe totals");
   if(new Set(groups.map(g=>JSON.stringify([g.profile_id,g.probe]))).size!==groups.length) throw Error("Duplicate groups");
+  if(mode==="live"&&groups.some(g=>!["deepseek","openai","vio","textgenhub.chatgpt"].includes(g.provider)||/^fixture(?:-|$)/i.test(g.profile_id)||/^fixture(?:-|$)/i.test(g.requested_model??""))) throw Error("Fixture identities are not live evidence");
   const t=r.workflow_transport == null ? null : obj(r.workflow_transport,"transport");
   const transport=t?{expected:num(t.expected,"expected"),observed:num(t.observed,"observed"),errors:num(t.errors,"transport errors"),statuses:counts(t.statuses,"transport statuses")}:null;
   if(transport && (transport.expected!==planned || transport.observed>planned)) throw Error("Inconsistent transport totals");
   const calls=num(r.logical_calls_observed,"logical calls"), cost=nullable(r.actual_cost_usd,"cost");
+  if(groups.reduce((sum,g)=>sum+g.logical_calls_observed,0)!==calls)throw Error("Inconsistent observed call totals");
   if(mode==="fixture" && (calls!==0 || cost!==null || groups.some(g=>g.logical_calls_observed!==0 || g.latency_samples!==0 || g.ttft_samples!==0 || g.latency_p50_ms!==null || g.latency_p95_ms!==null || g.ttft_p50_ms!==null || g.ttft_p95_ms!==null || g.actual_cost_usd!==null))) throw Error("Fixture contains live measurement claims");
-  return {schema_version:1,run_id:str(r.run_id,"run ID"),mode,fixture_only:mode==="fixture",execution_status:str(r.execution_status,"execution status"),decision:str(r.decision,"decision"),planned_probes:planned,status_counts,logical_calls_observed:calls,indeterminate_call_count:num(r.indeterminate_call_count,"indeterminate calls"),actual_cost_usd:cost,groups,comparison:{baseline_run_id:nullableString(cmp.baseline_run_id,"baseline"),regressions:strings(cmp.regressions,"regressions"),missing_evidence:strings(cmp.missing_evidence,"missing evidence")},workflow_transport:transport,source:{commit:str(s.commit,"commit"),dirty:bool(s.dirty,"dirty")},contract:{probe_version:str(c.probe_version,"probe version"),mode,repetitions:num(c.repetitions,"repetitions"),timeout_seconds:num(c.timeout_seconds,"timeout"),max_output_tokens:num(c.max_output_tokens,"max tokens")},attention_required:typeof r.attention_required==="boolean"?r.attention_required:mode==="fixture"||r.decision!=="pass",latency_method:str(r.latency_method,"latency method"),runner_sha256:str(r.runner_sha256,"runner hash")};
+  const finops=r.finops==null?null:parseFinOpsLedger(r.finops);if(finops&&(mode!=="live"||finops.entries.length!==calls+num(r.indeterminate_call_count,"indeterminate calls")))throw Error("FinOps attempt count mismatch");
+  return {finops,schema_version:1,run_id:str(r.run_id,"run ID"),mode,fixture_only:mode==="fixture",execution_status:str(r.execution_status,"execution status"),decision:str(r.decision,"decision"),planned_probes:planned,status_counts,logical_calls_observed:calls,indeterminate_call_count:num(r.indeterminate_call_count,"indeterminate calls"),actual_cost_usd:cost,groups,comparison:{baseline_run_id:nullableString(cmp.baseline_run_id,"baseline"),regressions:strings(cmp.regressions,"regressions"),missing_evidence:strings(cmp.missing_evidence,"missing evidence")},workflow_transport:transport,source:{commit:str(s.commit,"commit"),dirty:bool(s.dirty,"dirty")},contract:{probe_version:str(c.probe_version,"probe version"),mode,repetitions:num(c.repetitions,"repetitions"),timeout_seconds:num(c.timeout_seconds,"timeout"),max_output_tokens:num(c.max_output_tokens,"max tokens")},attention_required:typeof r.attention_required==="boolean"?r.attention_required:mode==="fixture"||r.decision!=="pass",latency_method:str(r.latency_method,"latency method"),runner_sha256:str(r.runner_sha256,"runner hash")};
 }
 export function parseImport(raw: string): Report[] {
   if(raw.length>2_000_000) throw Error("Report exceeds 2 MB limit");
@@ -101,4 +105,17 @@ export function displayDecision(r:Report):string {return r.fixture_only?"Fixture
 export function compatible(a:Report,b:Report):boolean{
   const groups=(r:Report)=>r.groups.map(g=>JSON.stringify([g.profile_id,g.provider,g.requested_model,g.thinking,g.probe,g.planned])).sort();
   return JSON.stringify(a.contract)===JSON.stringify(b.contract)&&JSON.stringify(groups(a))===JSON.stringify(groups(b))&&a.runner_sha256===b.runner_sha256;
+}
+
+
+export interface CostComparison {baseline_usd:number;current_usd:number;delta_usd:number;delta_percent:number|null;matched_probes:number;pricing_version:string}
+export function compareRunCost(current:Report,baseline:Report):CostComparison|null{
+ if([current,baseline].some(r=>r.mode!=="live"||r.fixture_only||r.execution_status!=="completed"||r.indeterminate_call_count!==0||r.logical_calls_observed!==r.planned_probes||r.status_counts.passed!==r.planned_probes)||!compatible(current,baseline)||current.planned_probes!==baseline.planned_probes||!current.planned_probes||! /^[a-f0-9]{64}$/.test(current.runner_sha256))return null;
+ const a=current.finops,b=baseline.finops,n=current.planned_probes;
+ if(!a||!b||a.coverage!=="complete"||b.coverage!=="complete"||a.priced_attempts!==n||b.priced_attempts!==n||a.unpriced_or_indeterminate_attempts!==0||b.unpriced_or_indeterminate_attempts!==0||!a.pricing_version||a.pricing_version!==b.pricing_version||a.pricing_effective_at!==b.pricing_effective_at||a.estimated_cost_usd===null||b.estimated_cost_usd===null)return null;
+ const ordered=(l:FinOpsLedger)=>[...l.entries].sort((a,b)=>a.index-b.index);
+ const x=ordered(a),y=ordered(b);
+ if(x.length!==n||y.length!==n||x.some((e,i)=>e.index!==i||y[i].index!==i||e.status!=="passed"||y[i].status!=="passed"||e.estimated_cost_usd===null||y[i].estimated_cost_usd===null||e.logical_calls!==1||y[i].logical_calls!==1||e.retry_count!==0||y[i].retry_count!==0||e.usage_source!=="reported"||y[i].usage_source!=="reported"||!e.requested_model||!e.served_model||e.requested_model!==y[i].requested_model||e.served_model!==y[i].served_model||e.provider!==y[i].provider||e.probe!==y[i].probe||e.pricing_method!==y[i].pricing_method))return null;
+ const delta=a.estimated_cost_usd-b.estimated_cost_usd;
+ return {baseline_usd:b.estimated_cost_usd,current_usd:a.estimated_cost_usd,delta_usd:delta,delta_percent:b.estimated_cost_usd===0?null:100*delta/b.estimated_cost_usd,matched_probes:n,pricing_version:a.pricing_version};
 }
