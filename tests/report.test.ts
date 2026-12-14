@@ -122,6 +122,10 @@ test("browser lease snapshot exposes only recognized identity and explicit unkno
  const raw={connected:true,endpoint:"http://127.0.0.1:5678",last_sync_ms:3000,error:null,limited:false,live_enabled:false,workflows:[],launches:[],alerts:[]};
  const claimed={state:"claimed",run_id:"n8n-eval-conversation-r1-42-1760000000000"};
  assert.deepEqual(parseAlertSnapshot({...raw,browser_lease:claimed}).browser_lease,claimed);
+ const safetyClaim={state:"claimed",run_id:"n8n-live-safety-43-1760000000000"};
+ assert.deepEqual(parseAlertSnapshot({...raw,browser_lease:safetyClaim}).browser_lease,safetyClaim);
+ assert.throws(()=>parseAlertSnapshot({...raw,browser_lease:{state:"claimed",run_id:"n8n-safety-live-43-1760000000000"}}));
+ assert.throws(()=>parseAlertSnapshot({...raw,browser_lease:{state:"claimed",run_id:"n8n-eval-unknown-43-1760000000000"}}));
  assert.equal(parseAlertSnapshot(raw).browser_lease,null);
  assert.equal(parseAlertSnapshot({...raw,browser_session_lock:"present"}).browser_session_lock,"present");
  assert.throws(()=>parseAlertSnapshot({...raw,browser_session_lock:"PRIVATE_PAYLOAD"}));
