@@ -16,6 +16,12 @@ export interface Alert extends Execution {alert:AlertEvidence}
 export interface Launch {workflow_id:string;mode:string;created_ms:number;status:string;execution_id:string|null}
 export interface BrowserLease {state:"unclaimed"|"claimed"|"unavailable";run_id:string|null}
 export interface Snapshot {browser_session_lock:"present"|"none_observed"|"unavailable"|null;browser_lease:BrowserLease|null;connected:boolean;endpoint:string;last_sync_ms:number|null;error:string|null;limited:boolean;live_enabled:boolean;workflows:Workflow[];alerts:Alert[];launches:Launch[]}
+// Recheck current discovery and connection before dispatching from an open dialog.
+export function workflowLaunchAvailable(snapshot:Snapshot|null,workflow:Workflow,connected:boolean,busy:boolean):boolean{
+ if(!connected||busy||!snapshot?.connected)return false;
+ const current=snapshot.workflows.find(w=>w.id===workflow.id);
+ return !!current&&current.active&&current.managed&&current.kind===workflow.kind;
+}
 export interface OperationsData {schema_version:1;connected:boolean;last_sync_ms:number|null;discovery_limited:boolean;history_limit:number;history_at_capacity:boolean;executions:Execution[]}
 export interface EvaluationSuite {id:string;operation:string;evaluator_version:string;engine_live_supported:boolean;monitor_dispatch_supported:boolean}
 export type Output=Report|SafetyReport|RetrievalReport|LiveSafetyReport|ModelEvaluation;

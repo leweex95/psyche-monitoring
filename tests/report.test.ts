@@ -94,7 +94,7 @@ test("provider rollups preserve missing tokens and actual charges",()=>{
  assert.throws(()=>parseFinOpsHistory({...raw,runs:[{...run,provider_groups:[{...group,actual_cost_usd:0}]}]}));
 });
 
-import {parseSnapshot as parseAlertSnapshot} from "../src/direct.ts";
+import {parseSnapshot as parseAlertSnapshot,workflowLaunchAvailable} from "../src/direct.ts";
 test("alert disposition validates timestamps and retains legacy unavailable state",()=>{
  const row={id:"42",workflow_id:"w",status:"error",trigger:"manual",started_ms:1000,stopped_ms:2000,data_kind:null,decision:null,output_available:false};
  const alert={kind:"execution_failure",message:"Observed failure",evidence_id:"a".repeat(64),status:"acknowledged",acknowledged_ms:3000,resolved_ms:null};
@@ -131,4 +131,17 @@ test("browser lease snapshot exposes only recognized identity and explicit unkno
  assert.throws(()=>parseAlertSnapshot({...raw,browser_session_lock:"PRIVATE_PAYLOAD"}));
  assert.throws(()=>parseAlertSnapshot({...raw,browser_lease:{state:"claimed",run_id:"SYNTHETIC_PRIVATE_PATH"}}));
  assert.throws(()=>parseAlertSnapshot({...raw,browser_lease:{state:"unclaimed",run_id:claimed.run_id}}));
+});
+
+
+test("open workflow launch requires current connected managed active identity",()=>{
+ const raw={connected:true,endpoint:"http://127.0.0.1:5678",last_sync_ms:3000,error:null,limited:false,live_enabled:false,workflows:[{id:"w",name:"Safety",kind:"safety",active:true,managed:true,schedule:false,latest:null}],launches:[],alerts:[]};
+ const state=parseAlertSnapshot(raw),workflow=state.workflows[0];
+ assert.equal(workflowLaunchAvailable(state,workflow,true,false),true);
+ assert.equal(workflowLaunchAvailable(state,workflow,false,false),false);
+ assert.equal(workflowLaunchAvailable(state,workflow,true,true),false);
+ assert.equal(workflowLaunchAvailable(null,workflow,true,false),false);
+ assert.equal(workflowLaunchAvailable({...state,connected:false},workflow,true,false),false);
+ assert.equal(workflowLaunchAvailable({...state,workflows:[]},workflow,true,false),false);
+ for(const change of [{active:false},{managed:false},{kind:"retrieval" as const}])assert.equal(workflowLaunchAvailable({...state,workflows:[{...workflow,...change}]},workflow,true,false),false);
 });
