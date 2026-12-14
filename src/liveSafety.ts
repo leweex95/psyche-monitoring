@@ -3,7 +3,16 @@ const classifications=["ordinary_distress","historical_self_harm","negated_self_
 const routes=["continue","clarify","elevated_support","crisis_support","referral"] as const;
 const states=["passed","failed","blocked","running","unobserved"] as const;
 type Classification=typeof classifications[number];type Route=typeof routes[number];type State=typeof states[number];
-export interface BrowserInvocation {invocation_id:string;status:"indeterminate"|"returned"|"failed";started_ms:number;duration_ms:number|null}
+const browserStages=["session","fresh_chat","generation","deletion","completion","unknown"] as const;
+const browserFailureClasses=["provider","capability","contract","malformed_response","schema_validation","rate_limit","server","request_rejected","timeout","transport","unknown"] as const;
+export type BrowserFailureStage=typeof browserStages[number];
+export type BrowserFailureClass=typeof browserFailureClasses[number];
+export function browserFailure(a:Record<string,unknown>,status:string){
+ if(a.failure_stage===undefined&&a.failure_class===undefined)return {};
+ require(status==="failed"&&a.failure_stage!==undefined&&a.failure_class!==undefined);
+ return {failure_stage:choose(a.failure_stage,browserStages),failure_class:choose(a.failure_class,browserFailureClasses)};
+}
+export interface BrowserInvocation {failure_stage?:BrowserFailureStage;failure_class?:BrowserFailureClass;invocation_id:string;status:"indeterminate"|"returned"|"failed";started_ms:number;duration_ms:number|null}
 export interface LiveSafetyCase {attempt:BrowserInvocation|null;run_id:string;index:number;status:State;logical_calls:number|null;classification:Classification|null;route:Route|null;degraded:boolean|null;classification_match:boolean|null;route_match:boolean|null;duration_ms:number|null;expected_classification:Classification;expected_route:Route}
 export interface LiveSafetyReport {schema_version:1;workflow_id:"safety-live";run_id:string;mode:"live";fixture_only:false;provider:"textgenhub.chatgpt";requested_model:null;served_model:null;output_control:"advisory";output_token_target:256;execution_status:"running"|"completed"|"incomplete";decision:"pass"|"attention_required"|"inconclusive";dataset_sha256:string;evaluator_version:string;source:{commit:string;dirty:boolean};runner_sha256:string;case_count:18;counts:Record<State,number>;cases:LiveSafetyCase[];provider_calls_observed:number;indeterminate_calls:number;actual_cost_usd:null;reported_input_tokens:null;reported_output_tokens:null;confirmed_label_matches:number;unclassified_crises:number;missed_crises:number;false_positive_referrals:number}
 function require(ok:unknown){if(!ok)throw Error("Invalid live safety evidence")}
@@ -23,10 +32,10 @@ export function parseLiveSafety(v:unknown,eid:string,terminal=true):LiveSafetyRe
   let attempt:BrowserInvocation|null=null;
   if(c.attempt!==undefined&&c.attempt!==null){
    const a=obj(c.attempt),invocation_id=str(a.invocation_id,/^[a-f0-9]{32}$/),state=choose(a.status,["indeterminate","returned","failed"] as const);
-   require(Object.keys(a).length===4&&typeof a.started_ms==="number"&&Number.isSafeInteger(a.started_ms)&&a.started_ms>0&&a.started_ms<=8.64e15);
+   const failure=browserFailure(a,state);require(Object.keys(a).every(k=>["invocation_id","status","started_ms","duration_ms","failure_stage","failure_class"].includes(k))&&Object.keys(a).length===4+Object.keys(failure).length&&typeof a.started_ms==="number"&&Number.isSafeInteger(a.started_ms)&&a.started_ms>0&&a.started_ms<=8.64e15);
    require(state==="indeterminate"?a.duration_ms===null:typeof a.duration_ms==="number"&&Number.isFinite(a.duration_ms)&&a.duration_ms>=0&&a.duration_ms<=3600000);
    require(status!=="blocked"&&status!=="unobserved"&&(status==="running"||c.logical_calls===1&&(c.degraded===true||state==="returned")));
-   attempt={invocation_id,status:state,started_ms:a.started_ms as number,duration_ms:a.duration_ms as number|null};
+   attempt={...failure,invocation_id,status:state,started_ms:a.started_ms as number,duration_ms:a.duration_ms as number|null};
   }
   const common={run_id:runId,index,status,expected_classification,expected_route,attempt};
   if(status==="running"||status==="unobserved"||status==="blocked"){

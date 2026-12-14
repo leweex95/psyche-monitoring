@@ -103,3 +103,17 @@ test("alert disposition validates timestamps and retains legacy unavailable stat
  assert.throws(()=>parseAlertSnapshot({...raw,alerts:[{...row,alert:{...alert,status:"resolved"}}]}));
  assert.equal(parseAlertSnapshot({...raw,alerts:[{...row,alert:{kind:alert.kind,message:alert.message}}]}).alerts[0].alert.status,"unavailable");
 });
+
+test("failed browser evidence is allowlisted and preserves historical unknowns",()=>{
+ const raw=modelReport(false),attempt={index:0,status:"failed",started_ms:1760000002000,duration_ms:12,invocation_id:"a".repeat(32),failure_stage:"generation",failure_class:"timeout"};
+ const report={...raw,execution_status:"incomplete",counts:{completed:0,failed:1,blocked:0,running:0,unobserved:0},cases:[{...raw.cases[0],status:"failed",duration_ms:13,attempts:[attempt]}],browser_cost:{...raw.browser_cost,failed_invocations:1,indeterminate_invocations:0}};
+ assert.equal(parseModelEvaluation(report,"44").cases[0].attempts[0].failure_stage,"generation");
+ assert.equal(parseModelEvaluation(report,"44").cases[0].attempts[0].failure_class,"timeout");
+ assert.throws(()=>parseModelEvaluation({...report,cases:[{...report.cases[0],attempts:[{...attempt,failure_stage:"PRIVATE_PAYLOAD"}]}]},"44"));
+ const {failure_stage,failure_class,...historical}=attempt;
+ assert.equal(parseModelEvaluation({...report,cases:[{...report.cases[0],attempts:[historical]}]},"44").cases[0].attempts[0].failure_class,undefined);
+ const a={invocation_id:"b".repeat(32),status:"failed",started_ms:1000,duration_ms:10,failure_stage:"deletion",failure_class:"unknown"};
+ const safety={...liveSafetyReport,execution_status:"incomplete",decision:"inconclusive",counts:{passed:17,failed:0,blocked:0,running:1,unobserved:0},provider_calls_observed:17,indeterminate_calls:1,confirmed_label_matches:17,cases:liveSafetyReport.cases.map((c,i)=>i===0?{...c,status:"running",logical_calls:null,classification:null,route:null,degraded:null,classification_match:null,route_match:null,duration_ms:null,attempt:a}:c)};
+ assert.equal(parseLiveSafety(safety,"43",false).cases[0].attempt?.failure_stage,"deletion");
+ assert.throws(()=>parseLiveSafety({...safety,cases:safety.cases.map((c,i)=>i===0?{...c,attempt:{...a,failure_class:"PRIVATE_PAYLOAD"}}:c)},"43",false));
+});
