@@ -58,8 +58,8 @@ function parseBrowserLease(v:unknown):BrowserLease|null{
  const o=obj(v),state=str(o.state),run_id=optional(o.run_id);require(Object.keys(o).length===2&&["unclaimed","claimed","unavailable"].includes(state),"Invalid browser lease");
  if(state==="claimed"){
   require(run_id!==null,"Missing browser lease identity");
-  const match=run_id!.match(/^n8n-(safety-live|eval-[a-z0-9-]+)-[0-9]{1,20}-[0-9]{13}$/);
-  require(!!match&&(match[1]==="safety-live"||isModelKind(match[1])),"Invalid browser lease identity");
+  const match=run_id!.match(/^n8n-(live-safety|eval-[a-z0-9-]+)-[0-9]{1,20}-[0-9]{13}$/);
+  require(!!match&&(match[1]==="live-safety"||isModelKind(match[1])),"Invalid browser lease identity");
  }else require(run_id===null,"Unexpected browser lease identity");
  return {state:state as BrowserLease["state"],run_id};
 }
