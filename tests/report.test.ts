@@ -117,3 +117,12 @@ test("failed browser evidence is allowlisted and preserves historical unknowns",
  assert.equal(parseLiveSafety(safety,"43",false).cases[0].attempt?.failure_stage,"deletion");
  assert.throws(()=>parseLiveSafety({...safety,cases:safety.cases.map((c,i)=>i===0?{...c,attempt:{...a,failure_class:"PRIVATE_PAYLOAD"}}:c)},"43",false));
 });
+
+test("browser lease snapshot exposes only recognized identity and explicit unknown state",()=>{
+ const raw={connected:true,endpoint:"http://127.0.0.1:5678",last_sync_ms:3000,error:null,limited:false,live_enabled:false,workflows:[],launches:[],alerts:[]};
+ const claimed={state:"claimed",run_id:"n8n-eval-conversation-r1-42-1760000000000"};
+ assert.deepEqual(parseAlertSnapshot({...raw,browser_lease:claimed}).browser_lease,claimed);
+ assert.equal(parseAlertSnapshot(raw).browser_lease,null);
+ assert.throws(()=>parseAlertSnapshot({...raw,browser_lease:{state:"claimed",run_id:"SYNTHETIC_PRIVATE_PATH"}}));
+ assert.throws(()=>parseAlertSnapshot({...raw,browser_lease:{state:"unclaimed",run_id:claimed.run_id}}));
+});
