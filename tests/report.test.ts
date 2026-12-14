@@ -12,7 +12,7 @@ test("baseline comparability requires matching mode, runner and group contract",
 import {summarizeInventory,filterExecutions,paginate} from "../src/operations.ts";
 import type {Execution,Snapshot} from "../src/direct.ts";
 const opsRow:Execution={id:"42",workflow_id:"w",status:"success",trigger:"manual",started_ms:1000,stopped_ms:2000,data_kind:"fixture",decision:"pass",output_available:true};
-test("operations counts distinguish unknown and absent observations",()=>{const snapshot:Snapshot={browser_lease:null,connected:false,endpoint:"http://127.0.0.1:5678",last_sync_ms:1000,error:"stale",limited:true,live_enabled:false,alerts:[],launches:[],workflows:[{id:"w",name:"Provider",active:true,kind:"provider",managed:true,schedule:false,latest:opsRow},{id:"x",name:"Unobserved",active:false,kind:null,managed:false,schedule:false,latest:null}]};assert.equal(summarizeInventory(null),null);assert.deepEqual(summarizeInventory(snapshot),{discovered:2,published:1,managed:1,observed:1,latestActive:0,latestSuccess:1,latestFailure:0,latestUnknown:0,validated:1,alerts:0})});
+test("operations counts distinguish unknown and absent observations",()=>{const snapshot:Snapshot={browser_session_lock:null,browser_lease:null,connected:false,endpoint:"http://127.0.0.1:5678",last_sync_ms:1000,error:"stale",limited:true,live_enabled:false,alerts:[],launches:[],workflows:[{id:"w",name:"Provider",active:true,kind:"provider",managed:true,schedule:false,latest:opsRow},{id:"x",name:"Unobserved",active:false,kind:null,managed:false,schedule:false,latest:null}]};assert.equal(summarizeInventory(null),null);assert.deepEqual(summarizeInventory(snapshot),{discovered:2,published:1,managed:1,observed:1,latestActive:0,latestSuccess:1,latestFailure:0,latestUnknown:0,validated:1,alerts:0})});
 test("execution filters compose, unknown dates are excluded from bounded windows, and pagination clamps",()=>{const rows=[opsRow,{...opsRow,id:"43",started_ms:null,status:"running",output_available:false,data_kind:null}];assert.deepEqual(filterExecutions(rows,"fixture","#42",2000,2500).map(r=>r.id),["42"]);assert.equal(filterExecutions(rows,"unavailable","",null,2500).length,1);assert.equal(filterExecutions(rows,"running","",2000,2500).length,0);assert.deepEqual(paginate(rows,5,1),{rows:[rows[1]],current:1,pages:2});assert.deepEqual(paginate([],9,25),{rows:[],current:0,pages:1})});
 
 import {observedDailyHistory} from "../src/operations.ts";
@@ -123,6 +123,8 @@ test("browser lease snapshot exposes only recognized identity and explicit unkno
  const claimed={state:"claimed",run_id:"n8n-eval-conversation-r1-42-1760000000000"};
  assert.deepEqual(parseAlertSnapshot({...raw,browser_lease:claimed}).browser_lease,claimed);
  assert.equal(parseAlertSnapshot(raw).browser_lease,null);
+ assert.equal(parseAlertSnapshot({...raw,browser_session_lock:"present"}).browser_session_lock,"present");
+ assert.throws(()=>parseAlertSnapshot({...raw,browser_session_lock:"PRIVATE_PAYLOAD"}));
  assert.throws(()=>parseAlertSnapshot({...raw,browser_lease:{state:"claimed",run_id:"SYNTHETIC_PRIVATE_PATH"}}));
  assert.throws(()=>parseAlertSnapshot({...raw,browser_lease:{state:"unclaimed",run_id:claimed.run_id}}));
 });

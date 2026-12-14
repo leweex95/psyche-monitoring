@@ -15,7 +15,7 @@ export interface AlertEvidence {kind:string;message:string;evidence_id:string|nu
 export interface Alert extends Execution {alert:AlertEvidence}
 export interface Launch {workflow_id:string;mode:string;created_ms:number;status:string;execution_id:string|null}
 export interface BrowserLease {state:"unclaimed"|"claimed"|"unavailable";run_id:string|null}
-export interface Snapshot {browser_lease:BrowserLease|null;connected:boolean;endpoint:string;last_sync_ms:number|null;error:string|null;limited:boolean;live_enabled:boolean;workflows:Workflow[];alerts:Alert[];launches:Launch[]}
+export interface Snapshot {browser_session_lock:"present"|"none_observed"|"unavailable"|null;browser_lease:BrowserLease|null;connected:boolean;endpoint:string;last_sync_ms:number|null;error:string|null;limited:boolean;live_enabled:boolean;workflows:Workflow[];alerts:Alert[];launches:Launch[]}
 export interface OperationsData {schema_version:1;connected:boolean;last_sync_ms:number|null;discovery_limited:boolean;history_limit:number;history_at_capacity:boolean;executions:Execution[]}
 export interface EvaluationSuite {id:string;operation:string;evaluator_version:string;engine_live_supported:boolean;monitor_dispatch_supported:boolean}
 export type Output=Report|SafetyReport|RetrievalReport|LiveSafetyReport|ModelEvaluation;
@@ -71,7 +71,8 @@ export function parseSnapshot(v:unknown):Snapshot{
  require(!result.latest||result.latest.workflow_id===result.id,"Latest execution mismatch");return result});
  require(new Set(workflows.map(w=>w.id)).size===workflows.length,"Duplicate workflow");
  const launches=arr(o.launches,50).map(v=>{const l=obj(v);return {workflow_id:id(l.workflow_id),mode:str(l.mode),created_ms:time(l.created_ms)!,status:str(l.status),execution_id:l.execution_id===null?null:eid(l.execution_id)}});
- return {browser_lease:parseBrowserLease(o.browser_lease),connected:bool(o.connected),endpoint,last_sync_ms:time(o.last_sync_ms),error:optional(o.error),limited:bool(o.limited),live_enabled:bool(o.live_enabled),workflows,launches:launches.filter(l=>l.mode!=="fixture"),
+ const lock=o.browser_session_lock??null;require(lock===null||lock==="present"||lock==="none_observed"||lock==="unavailable","Invalid browser session lock");
+ return {browser_session_lock:lock as Snapshot["browser_session_lock"],browser_lease:parseBrowserLease(o.browser_lease),connected:bool(o.connected),endpoint,last_sync_ms:time(o.last_sync_ms),error:optional(o.error),limited:bool(o.limited),live_enabled:bool(o.live_enabled),workflows,launches:launches.filter(l=>l.mode!=="fixture"),
  alerts:arr(o.alerts,100).map(v=>{const a=obj(v);return {...execution(a),alert:alert(a.alert)}}).filter(a=>a.data_kind!=="fixture")};
 }
 export function parseInspection(v:unknown,expected:string):Inspection{
