@@ -32,3 +32,5 @@ Refer to Psyche's [provider architecture](https://github.com/leweex95/psyche/blo
 ## Deployment
 
 In repository Settings > Pages, select GitHub Actions as the source. The master workflow builds, tests and publishes the static dist directory. CI screenshots are available as workflow artifacts. Public deployment does not expose the private operator or its reports.
+
+Historical local fixture bridge (PR #2) has been superseded by the native same-origin console and the backend-owned launchers. The old bridge, fixed fixture dispatch UI and separate public report synchronization are intentionally not restored. The public access-notice regression now checks for any API or WebSocket traffic and browser storage, not merely GitHub requests.
