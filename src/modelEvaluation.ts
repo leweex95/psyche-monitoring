@@ -1,3 +1,4 @@
+import {browserFailure} from "./liveSafety.ts";
 // Validated native browser evaluation evidence. Never infer billing or model identity.
 export const MODEL_SUITES={"conversation":31,"conversation-r1":10,"conversation-moves":12,"extraction-4vd":60,"extraction-4vr":30,"verification-r3":60,"consolidation":70,"longitudinal":1,"longitudinal-r4":1} as const;
 export type ModelSuite=keyof typeof MODEL_SUITES;
@@ -28,7 +29,7 @@ export function parseModelEvaluation(v:unknown,eid:string,terminal=true){
  const source=obj(o.source),commit=str(source.commit);require(/^[a-f0-9]{40,64}$/.test(commit)&&typeof source.dirty==="boolean");
  const model_sha256=suite==="longitudinal-r4"?hash(o.model_sha256):null;require(suite==="longitudinal-r4"||o.model_sha256===null);
  const cases=arr(o.cases,case_count).map((raw,i)=>{const c=obj(raw);require(c.run_id===run_id&&c.index===i);const status=one(c.status,states),duration_ms=num(c.duration_ms),ms=metrics(c.metrics);
- const attempts=arr(c.attempts,80).map((raw,j)=>{const a=obj(raw),status=one(a.status,attemptStates),started_ms=integer(a.started_ms,8.64e15),duration_ms=num(a.duration_ms);require(a.index===j&&started_ms>0&&((status==="indeterminate")===(duration_ms===null)));const invocation_id=a.invocation_id===undefined||a.invocation_id===null?null:str(a.invocation_id);require(invocation_id===null||/^[a-f0-9]{32}$/.test(invocation_id));return {index:j,status,started_ms,duration_ms,invocation_id}});
+ const attempts=arr(c.attempts,80).map((raw,j)=>{const a=obj(raw),status=one(a.status,attemptStates),started_ms=integer(a.started_ms,8.64e15),duration_ms=num(a.duration_ms);require(a.index===j&&started_ms>0&&((status==="indeterminate")===(duration_ms===null)));const invocation_id=a.invocation_id===undefined||a.invocation_id===null?null:str(a.invocation_id);require(invocation_id===null||/^[a-f0-9]{32}$/.test(invocation_id));const failure=browserFailure(a,status);require(Object.keys(a).every(k=>["index","status","started_ms","duration_ms","invocation_id","failure_stage","failure_class"].includes(k)));return {...failure,index:j,status,started_ms,duration_ms,invocation_id}});
  require(attempts.slice(0,-1).every(a=>a.status==="returned"));
  if(status==="completed")require(duration_ms!==null&&attempts.length&&attempts.every(a=>a.status==="returned")&&ms.length);
  else if(status==="blocked"||status==="unobserved")require(!attempts.length&&duration_ms===null&&!ms.length);
