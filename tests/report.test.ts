@@ -156,3 +156,18 @@ test("memory quality preserves unavailable semantic support and separate model j
  assert.equal(report.metrics[0].value,0.8);assert.equal(report.metrics[1].value,null);assert.equal(report.metrics[2].evidence_class,"model_judgment");
  assert.equal(modelMetricDelta(report,report,report.metrics[2]),null);
 });
+
+test("historical memory judge evidence is explicitly provisional and input-bound",()=>{
+ const raw=modelReport(true);
+ const run_id="n8n-eval-memory-review-4vr-44-1760000000000";
+ const cases=Array.from({length:12},(_,index)=>({...raw.cases[0],run_id,index,attempts:raw.cases[0].attempts.map(a=>({...a,invocation_id:null}))}));
+ const historical_review={packet_sha256:"a".repeat(64),result_sha256:"b".repeat(64),extraction_prompt_version:"extraction-v8.2",extraction_reported_model:"deepseek-flash",judge_served_model:null,reference_review_status:"unreviewed",synthetic_cases:60,historical_candidates:95,reference_concepts:79,current_production_acceptance:false};
+ const result={...raw,run_id,suite:"memory-review-4vr",case_count:12,cases,counts:{completed:12,failed:0,blocked:0,running:0,unobserved:0},browser_cost:{...raw.browser_cost,observed_invocations:12,returned_invocations:12},historical_review};
+ const parsed=parseModelEvaluation(result,"44");
+ assert.equal(parsed.historical_review?.current_production_acceptance,false);
+ assert.equal(parsed.historical_review?.judge_served_model,null);
+ assert.equal(isModelKind("eval-memory-review-4vr"),true);
+ assert.throws(()=>parseModelEvaluation({...result,historical_review:{...historical_review,current_production_acceptance:true}},"44"));
+ assert.throws(()=>parseModelEvaluation({...result,historical_review:{...historical_review,judge_served_model:"gpt-6.2"}},"44"));
+ assert.throws(()=>parseModelEvaluation({...result,historical_review:undefined},"44"));
+});
