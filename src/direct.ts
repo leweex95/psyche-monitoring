@@ -5,7 +5,7 @@ import type {TraceNode,TraceEdge,TraceProbe} from "./telemetry";
 import {parseFinOpsHistory} from "./finops.ts";
 import {parseRetrieval,type RetrievalReport} from "./retrieval.ts";
 
-import {MODEL_SUITES,isModelKind,parseModelEvaluation,type ModelKind,type ModelEvaluation} from "./modelEvaluation.ts";
+import {DAILY_MODEL_SUITES,isModelKind,parseModelEvaluation,type ModelKind,type ModelEvaluation} from "./modelEvaluation.ts";
 
 export type DataKind="fixture"|"offline_evaluation"|"live";
 export type WorkflowKind="provider"|"safety"|"retrieval"|"safety-live"|ModelKind;
@@ -103,7 +103,7 @@ export function parseDailyAcceptance(v:unknown):DailyAcceptance|null{
  const o=obj(v);require(o.schema_version===1&&o.timezone==="Europe/Budapest","Invalid daily audit contract");
  const start=time(o.window_start_ms),end=time(o.window_end_ms);require(start!==null&&end!==null&&[23,24,25].includes((end!-start!)/3600000),"Invalid daily audit window");
  const states=new Set(["unavailable","not_installed","ambiguous_or_incomplete_inventory","schedule_not_enabled","incomplete_discovery","missing_scheduled_execution","multiple_scheduled_executions","deadline_missed_running","execution_failed_or_unknown","deadline_missed_or_unverified","terminal_evidence_incomplete","completed"]);
- const suites=arr(o.suites,9).map(v=>{const r=obj(v),suite=str(r.suite),status=str(r.status);require(Object.hasOwn(MODEL_SUITES,suite)&&states.has(status),"Invalid daily suite");const expected=MODEL_SUITES[suite as keyof typeof MODEL_SUITES];require(r.expected_cases===expected,"Invalid daily case count");const scheduled_executions=arr(r.scheduled_executions,1000).map(eid),workflow_id=r.workflow_id===null?null:id(r.workflow_id);require(new Set(scheduled_executions).size===scheduled_executions.length&& (status!=="completed"||workflow_id!==null&&scheduled_executions.length===1),"Invalid daily execution evidence");return {suite,expected_cases:expected,workflow_id,scheduled_executions,status}});
+ const suites=arr(o.suites,9).map(v=>{const r=obj(v),suite=str(r.suite),status=str(r.status);require(Object.hasOwn(DAILY_MODEL_SUITES,suite)&&states.has(status),"Invalid daily suite");const expected=DAILY_MODEL_SUITES[suite as keyof typeof DAILY_MODEL_SUITES];require(r.expected_cases===expected,"Invalid daily case count");const scheduled_executions=arr(r.scheduled_executions,1000).map(eid),workflow_id=r.workflow_id===null?null:id(r.workflow_id);require(new Set(scheduled_executions).size===scheduled_executions.length&& (status!=="completed"||workflow_id!==null&&scheduled_executions.length===1),"Invalid daily execution evidence");return {suite,expected_cases:expected,workflow_id,scheduled_executions,status}});
  require(suites.length===9&&new Set(suites.map(s=>s.suite)).size===9,"Incomplete daily suite catalog");
  const complete=suites.filter(s=>s.status==="completed"),expected_cases=suites.reduce((n,s)=>n+s.expected_cases,0),completed_suite_cases=complete.reduce((n,s)=>n+s.expected_cases,0),discovery_complete=bool(o.discovery_complete),last_sync_ms=time(o.last_sync_ms);
  const decision=complete.length===9?"pass":"not_verified";require(o.expected_suites===9&&o.completed_suites===complete.length&&o.expected_cases===expected_cases&&o.completed_suite_cases===completed_suite_cases&&o.decision===decision&&(!complete.length||discovery_complete&&last_sync_ms!==null&&last_sync_ms>=end!),"Inconsistent daily audit totals");

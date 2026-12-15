@@ -289,7 +289,14 @@ test("native model evaluation exposes real checkpoint, cost uncertainty and auth
  await page.screenshot({path:info.outputPath("model-evaluation-result.png"),fullPage:true});
  retainedClaim=true;await expect(page.getByText("Browser admission blocked · retained claim",{exact:false})).toBeVisible();await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeDisabled();await page.screenshot({path:info.outputPath("model-evaluation-retained-lease.png"),fullPage:true});retainedClaim=false;sessionLocked=true;await expect(page.getByText("TextGenHub session lock present; ownership not established",{exact:false})).toBeVisible();await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeDisabled();await page.screenshot({path:info.outputPath("model-evaluation-session-lock.png"),fullPage:true});sessionLocked=false;await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeEnabled();
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();expect(posted).toBeNull();await expect(page.getByText("Actual TextGenHub browser evaluation",{exact:false})).toBeVisible();await expect(page.getByText("No paid API fallback.",{exact:false})).toBeVisible();await expect(page.getByRole("dialog",{name:"Run workflow"}).getByRole("checkbox")).toHaveCount(1);await page.getByLabel("I authorize this browser evaluation").check();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeEnabled();await page.getByLabel("I authorize this browser evaluation").uncheck();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();expect(posted).toBeNull();await page.getByLabel("I authorize this browser evaluation").check();await page.screenshot({path:info.outputPath("model-evaluation-authorization.png")});await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"model-id",plan:{mode:"eval-longitudinal",authorized:true}});
- await page.getByRole("button",{name:"Connection & settings"}).click();await expect(page.getByLabel("Managed workflow type").locator("option[value^='eval-']")).toHaveCount(9);
+ await page.getByRole("button",{name:"Connection & settings"}).click();const workflowType=page.getByLabel("Managed workflow type");
+ await expect(workflowType.locator("option[value^='eval-']")).toHaveCount(10);
+ await expect(workflowType.locator("option[value^='eval-']:not([value='eval-memory-review-4vr'])")).toHaveCount(9);
+ await workflowType.selectOption("eval-memory-review-4vr");
+ await expect(page.getByLabel("Historical review is on-demand only")).toBeDisabled();
+ await expect(page.getByLabel("Historical review is on-demand only")).not.toBeChecked();
+ await workflowType.selectOption("eval-longitudinal");
+ await expect(page.getByLabel("Schedule daily TextGenHub evaluation at 03:00 (requires unattended host opt-in)")).toBeEnabled();
 });
 
 test("controlled safety evidence is legible in light and dark themes",async({page},info)=>{
