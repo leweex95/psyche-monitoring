@@ -173,8 +173,12 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByLabel("Schedule daily offline evaluation").check();
  await expect(page.getByRole("button",{name:"Install managed workflow"})).toBeDisabled();
  await page.getByLabel("Create and publish this separate managed workflow").check();
+ const installResponse=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/direct/install"&&r.request().method()==="POST",{timeout:10000});
  await page.getByRole("button",{name:"Install managed workflow"}).click();
+ const response=await installResponse;
+ expect(response.status()).toBe(201);
  expect(installed).toEqual({kind:"safety",schedule:true,authorized:true});
+ await expect(page.getByText("Managed workflow created and published.",{exact:true})).toBeVisible();
 });
 
 
