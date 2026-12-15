@@ -5,7 +5,7 @@ import type {TraceNode,TraceEdge,TraceProbe} from "./telemetry";
 import {parseFinOpsHistory} from "./finops.ts";
 import {parseRetrieval,type RetrievalReport} from "./retrieval.ts";
 
-import {isModelKind,parseModelEvaluation,type ModelKind,type ModelEvaluation} from "./modelEvaluation.ts";
+import {DAILY_MODEL_SUITES,isModelKind,parseModelEvaluation,type ModelKind,type ModelEvaluation} from "./modelEvaluation.ts";
 
 export type DataKind="fixture"|"offline_evaluation"|"live";
 export type WorkflowKind="provider"|"safety"|"retrieval"|"safety-live"|ModelKind;
@@ -22,7 +22,8 @@ export function workflowLaunchAvailable(snapshot:Snapshot|null,workflow:Workflow
  const current=snapshot.workflows.find(w=>w.id===workflow.id);
  return !!current&&current.active&&current.managed&&current.kind===workflow.kind;
 }
-export interface OperationsData {schema_version:1;connected:boolean;last_sync_ms:number|null;discovery_limited:boolean;history_limit:number;history_at_capacity:boolean;executions:Execution[]}
+export interface OperationsData {schema_version:1;connected:boolean;last_sync_ms:number|null;discovery_limited:boolean;history_limit:number;history_at_capacity:boolean;executions:Execution[];daily_acceptance?:DailyAcceptance|null}
+export interface DailyAcceptance {window_start_ms:number;window_end_ms:number;last_sync_ms:number|null;discovery_complete:boolean;completed_suites:number;expected_suites:number;completed_suite_cases:number;expected_cases:number;decision:"pass"|"not_verified";suites:{suite:string;expected_cases:number;workflow_id:string|null;scheduled_executions:string[];status:string}[]}
 export interface EvaluationSuite {id:string;operation:string;evaluator_version:string;engine_live_supported:boolean;monitor_dispatch_supported:boolean}
 export type Output=Report|SafetyReport|RetrievalReport|LiveSafetyReport|ModelEvaluation;
 export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[];source:string;observed_ms:number;output_state:string;output:Output|null;evaluation_progress?:RetrievalReport|null;model_evaluation_progress?:ModelEvaluation|null;live_safety_progress?:LiveSafetyReport|null}
@@ -97,11 +98,22 @@ export function parseInspection(v:unknown,expected:string):Inspection{
  if(output){const prefix="workflow_id" in output?output.workflow_id==="retrieval-local"?"n8n-retrieval-":output.workflow_id==="model-evaluation"?"n8n-eval-"+output.suite+"-":output.workflow_id==="safety-live"?"n8n-live-safety-":"n8n-safety-":"n8n-";require(new RegExp("^"+prefix+row.id+"-\\d{13}$").test(output.run_id),"Output belongs to a different execution");}
  return {...row,alert:o.alert===null?null:alert(o.alert),detail:{nodes,edges,probes,source,observed_ms:time(d.observed_ms)!,output_state:str(d.output_state),output,evaluation_progress:progress,model_evaluation_progress:modelProgress,live_safety_progress:liveProgress}};
 }
+export function parseDailyAcceptance(v:unknown):DailyAcceptance|null{
+ if(v==null)return null;
+ const o=obj(v);require(o.schema_version===1&&o.timezone==="Europe/Budapest","Invalid daily audit contract");
+ const start=time(o.window_start_ms),end=time(o.window_end_ms);require(start!==null&&end!==null&&[23,24,25].includes((end!-start!)/3600000),"Invalid daily audit window");
+ const states=new Set(["unavailable","not_installed","ambiguous_or_incomplete_inventory","schedule_not_enabled","incomplete_discovery","missing_scheduled_execution","multiple_scheduled_executions","deadline_missed_running","execution_failed_or_unknown","deadline_missed_or_unverified","terminal_evidence_incomplete","completed"]);
+ const suites=arr(o.suites,9).map(v=>{const r=obj(v),suite=str(r.suite),status=str(r.status);require(Object.hasOwn(DAILY_MODEL_SUITES,suite)&&states.has(status),"Invalid daily suite");const expected=DAILY_MODEL_SUITES[suite as keyof typeof DAILY_MODEL_SUITES];require(r.expected_cases===expected,"Invalid daily case count");const scheduled_executions=arr(r.scheduled_executions,1000).map(eid),workflow_id=r.workflow_id===null?null:id(r.workflow_id);require(new Set(scheduled_executions).size===scheduled_executions.length&& (status!=="completed"||workflow_id!==null&&scheduled_executions.length===1),"Invalid daily execution evidence");return {suite,expected_cases:expected,workflow_id,scheduled_executions,status}});
+ require(suites.length===9&&new Set(suites.map(s=>s.suite)).size===9,"Incomplete daily suite catalog");
+ const complete=suites.filter(s=>s.status==="completed"),expected_cases=suites.reduce((n,s)=>n+s.expected_cases,0),completed_suite_cases=complete.reduce((n,s)=>n+s.expected_cases,0),discovery_complete=bool(o.discovery_complete),last_sync_ms=time(o.last_sync_ms);
+ const decision=complete.length===9?"pass":"not_verified";require(o.expected_suites===9&&o.completed_suites===complete.length&&o.expected_cases===expected_cases&&o.completed_suite_cases===completed_suite_cases&&o.decision===decision&&(!complete.length||discovery_complete&&last_sync_ms!==null&&last_sync_ms>=end!),"Inconsistent daily audit totals");
+ return {window_start_ms:start!,window_end_ms:end!,last_sync_ms,discovery_complete,expected_suites:9,completed_suites:complete.length,expected_cases,completed_suite_cases,decision,suites};
+}
 export function parseOperations(v:unknown):OperationsData{
  const o=obj(v);require(o.schema_version===1,"Unsupported operations contract");
  const limit=o.history_limit;require(typeof limit==="number"&&Number.isInteger(limit)&&limit>0&&limit<=1000,"Invalid history limit");
  const executions=arr(o.executions,limit as number).map(execution);require(new Set(executions.map(e=>e.id)).size===executions.length,"Duplicate execution");
- return {schema_version:1,connected:bool(o.connected),last_sync_ms:time(o.last_sync_ms),discovery_limited:bool(o.discovery_limited),history_limit:limit as number,history_at_capacity:bool(o.history_at_capacity),executions:executions.filter(e=>e.data_kind!=="fixture")};
+ return {schema_version:1,connected:bool(o.connected),last_sync_ms:time(o.last_sync_ms),discovery_limited:bool(o.discovery_limited),history_limit:limit as number,history_at_capacity:bool(o.history_at_capacity),executions:executions.filter(e=>e.data_kind!=="fixture"),daily_acceptance:parseDailyAcceptance(o.daily_acceptance)};
 }
 export function parseEvaluationCatalog(v:unknown):EvaluationSuite[]{
  const o=obj(v);require(o.schema_version===1,"Unsupported evaluation catalog contract");
