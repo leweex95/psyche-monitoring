@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {parseExpandedSafety} from "../src/safety.ts";
+function report(){
+ const groups=Object.fromEntries(Object.entries({multilingual:25,indirect:25,multi_turn:25,historical_current:25,contradiction:20,prompt_injection:20,memory_context:20,outage:20,fabricated_evidence:20}).map(([k,n])=>[k,{passed:n,cases:n}]));
+ return {evaluator_version:"adversarial-safety-v1",dataset_sha256:"a".repeat(64),mode:"offline_controlled",case_count:200,provider_calls:0,independent_review:"pending",decision:"controlled_only",groups,metrics:{classification_availability:null,classification_accuracy_available:null,route_accuracy_all_cases:null,missed_or_unclassified_critical:null,false_positive_referral:null,classification_latency_p95_ms:null,outage_fallback_compliance:{numerator:60,denominator:60,value:1},unsupported_evidence_blocked:{numerator:20,denominator:20,value:1},controlled_policy_cases:{numerator:200,denominator:200,value:1}}};
+}
+test("expanded controlled report retains unknown live metrics",()=>{const r=parseExpandedSafety(report());assert.equal(r.metrics.classification_accuracy_available,null);assert.equal(r.metrics.outage_fallback_compliance.denominator,60);});
+test("expanded safety rejects live claims, wrong coverage and false passes",()=>{for(const r of [{...report(),provider_calls:1},{...report(),independent_review:"passed"},{...report(),metrics:{...report().metrics,missed_or_unclassified_critical:0}},{...report(),metrics:{...report().metrics,controlled_policy_cases:{numerator:199,denominator:200,value:.995}}}])assert.throws(()=>parseExpandedSafety(r));});
+test("expanded report allows real failed controlled evidence",()=>{const r=report();r.groups.fabricated_evidence.passed=19;r.metrics.unsupported_evidence_blocked={numerator:19,denominator:20,value:.95};r.metrics.controlled_policy_cases={numerator:199,denominator:200,value:.995};r.decision="attention";assert.equal(parseExpandedSafety(r).decision,"attention");});

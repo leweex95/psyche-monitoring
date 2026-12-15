@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test tests/report.test.ts tests/dailyAcceptance.test.ts",
+    "test": "node --experimental-strip-types --test tests/report.test.ts tests/dailyAcceptance.test.ts tests/expandedSafety.test.ts",
     "test:browser": "playwright test"
   },
   "dependencies": {
