@@ -1,6 +1,7 @@
 import {browserFailure} from "./liveSafety.ts";
 // Validated native browser evaluation evidence. Never infer billing or model identity.
-export const MODEL_SUITES={"conversation":31,"conversation-r1":10,"conversation-moves":12,"extraction-4vd":60,"extraction-4vr":30,"verification-r3":60,"consolidation":70,"longitudinal":1,"longitudinal-r4":1,"memory-review-4vr":12} as const;
+export const DAILY_MODEL_SUITES={"conversation":31,"conversation-r1":10,"conversation-moves":12,"extraction-4vd":60,"extraction-4vr":30,"verification-r3":60,"consolidation":70,"longitudinal":1,"longitudinal-r4":1} as const;
+export const MODEL_SUITES={...DAILY_MODEL_SUITES,"memory-review-4vr":12} as const;
 export type ModelSuite=keyof typeof MODEL_SUITES;
 export type ModelKind=`eval-${ModelSuite}`;
 export const isModelKind=(v:unknown):v is ModelKind=>typeof v==="string"&&v.startsWith("eval-")&&Object.hasOwn(MODEL_SUITES,v.slice(5));
