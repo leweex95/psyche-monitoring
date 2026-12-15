@@ -145,3 +145,14 @@ test("open workflow launch requires current connected managed active identity",(
  assert.equal(workflowLaunchAvailable({...state,workflows:[]},workflow,true,false),false);
  for(const change of [{active:false},{managed:false},{kind:"retrieval" as const}])assert.equal(workflowLaunchAvailable({...state,workflows:[{...workflow,...change}]},workflow,true,false),false);
 });
+
+
+test("memory quality preserves unavailable semantic support and separate model judgment",()=>{
+ const raw=modelReport(true);
+ const proxy={...modelMetric,name:"extraction_matched_category_accuracy",value:0.8,aggregation:"weighted_ratio",numerator:8,denominator:10};
+ const semantic={...modelMetric,name:"semantic_claim_support",value:null,status:"missing",evidence_class:"human_review",numerator:null,denominator:null};
+ const judgment={...proxy,name:"extraction_provider_support_rate",evidence_class:"model_judgment"};
+ const report=parseModelEvaluation({...raw,metrics:[proxy,semantic,judgment]},"44");
+ assert.equal(report.metrics[0].value,0.8);assert.equal(report.metrics[1].value,null);assert.equal(report.metrics[2].evidence_class,"model_judgment");
+ assert.equal(modelMetricDelta(report,report,report.metrics[2]),null);
+});
