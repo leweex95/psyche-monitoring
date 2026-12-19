@@ -1,21 +1,23 @@
 # Psyche Monitoring
 
-Private, same-origin native n8n operations console for Psyche. Public Pages is an access notice only: it never loads reports, fixture history, remote execution controls or private data. No prompts, conversations, API credentials or operational reports are published.
+Owner-facing LLMOps and FinOps console for Psyche. GitHub Pages serves the dashboard UI; operational data is fetched directly from the owner's loopback monitoring service and is not uploaded to Pages. The local service accepts browser requests only from this exact Pages origin and the loopback UI. No prompts or conversations are retrieved.
 
 ## Local development
 
 Node 22.12+; run `npm install`, `npm test`, `npm run build`. Browser tests: `npx playwright install chromium`, then `npm run test:browser`. Authored synthetic fixture data is restricted to tests; browser CI does not establish real provider or local-machine acceptance.
 
-## Private local console
+## Owner dashboard
 
-Use a local Psyche checkout with this repository checked out beside it. From Psyche, start the n8n instance and monitoring service in separate PowerShell terminals:
+Use a local Psyche checkout with this repository checked out beside it. Start n8n and the monitoring service in separate PowerShell terminals:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\integrations\n8n\start.ps1
 powershell -ExecutionPolicy Bypass -File .\integrations\n8n\start-monitoring.ps1
 ```
 
-Open [the exact loopback console](http://127.0.0.1:8765/psyche-monitoring/). In n8n Settings > n8n API, create a key with workflow/execution read access and workflow create/activate access only if installing managed copies. Enter the key in Connection & settings; it remains in backend memory. No public API calls are made in private mode.
+Open the published [Psyche monitoring dashboard](https://leweex95.github.io/psyche-monitoring/) on the same Windows computer. The local monitor must be running; it stays bound to `127.0.0.1` and accepts the exact Pages dashboard path only. Paste your existing n8n API key once. On Windows, Psyche protects it with DPAPI and reconnects automatically after monitor restarts. Do not generate a replacement key. To remove the saved key, use Connection & settings → Disconnect. The loopback UI at `http://127.0.0.1:8765/psyche-monitoring/` remains available.
+
+Pages JavaScript reads the local service in your browser. The service never sends monitoring records to GitHub Pages, and Pages has no API credential or data storage access. Use the hosted UI on the Windows computer that runs n8n; it cannot reach another computer's loopback service.
 
 Install versioned managed workflows through the UI. The service creates separate copies and never overwrites unrelated workflows. The inventory includes provider reliability, degraded safety, live TextGenHub safety, local retrieval and nine model-evaluation workflows. The registered evaluation catalog distinguishes engine capabilities from available native adapters; an unavailable adapter is not executable.
 
@@ -31,9 +33,9 @@ Refer to Psyche's [provider architecture](https://github.com/leweex95/psyche/blo
 
 ## Deployment
 
-In repository Settings > Pages, select GitHub Actions as the source. The master workflow builds, tests and publishes the static dist directory. CI screenshots are available as workflow artifacts. Public deployment does not expose the private operator or its reports.
+In repository Settings > Pages, select GitHub Actions as the source. The master workflow builds, tests and publishes the static dashboard. The public bundle contains no reports or credentials. A local Psyche monitor is required to populate it; the static site alone cannot access n8n.
 
-Historical local fixture bridge (PR #2) has been superseded by the native same-origin console and the backend-owned launchers. The old bridge, fixed fixture dispatch UI and separate public report synchronization are intentionally not restored. The public access-notice regression now checks for any API or WebSocket traffic and browser storage, not merely GitHub requests.
+Historical local fixture bridge (PR #2) has been superseded by the native n8n monitor and owner-authored Pages dashboard. The old fixture dispatch UI and public report synchronization remain retired. Browser tests verify that untrusted origins cannot access local monitoring.
 
 Historical controlled-evaluation UI (PR #11) is superseded by the read-only evaluation registry and native execution/result comparisons (notably #18 and #20). Registry capability is not execution permission; there is no separate subprocess launcher or fabricated historical comparison. Browser acceptance guards the registry and rejects use of retired direct evaluation routes.
 

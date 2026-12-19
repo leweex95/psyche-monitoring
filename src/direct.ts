@@ -4,6 +4,7 @@ import {parseSafety,type SafetyReport} from "./safety.ts";
 import type {TraceNode,TraceEdge,TraceProbe} from "./telemetry";
 import {parseFinOpsHistory} from "./finops.ts";
 import {parseRetrieval,type RetrievalReport} from "./retrieval.ts";
+import {monitoringApiOrigin} from "./origin.ts";
 
 import {DAILY_MODEL_SUITES,isModelKind,parseModelEvaluation,type ModelKind,type ModelEvaluation} from "./modelEvaluation.ts";
 
@@ -122,14 +123,16 @@ export function parseEvaluationCatalog(v:unknown):EvaluationSuite[]{
 }
 export class DirectClient{
  token="";
+ private endpoint=monitoringApiOrigin(window.location.origin)??"";
+ private pageRequest(){return this.endpoint?{referrer:"https://leweex95.github.io/psyche-monitoring/",referrerPolicy:"unsafe-url" as ReferrerPolicy}:{referrerPolicy:"no-referrer" as ReferrerPolicy}}
  async session(){
-  const response=await fetch("/api/session",{cache:"no-store",credentials:"same-origin",redirect:"error",signal:AbortSignal.timeout(8000)});
+  const response=await fetch(this.endpoint+"/api/session",{...this.pageRequest(),cache:"no-store",credentials:this.endpoint?"omit":"same-origin",mode:this.endpoint?"cors":"same-origin",redirect:"error",signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw Error("Local monitoring server unavailable");
   this.token=str(obj(await response.json()).token,256);
  }
  async request(path:string,body?:unknown){
   if(!this.token)await this.session();
-  const response=await fetch("/api/direct/"+path,{method:body===undefined?"GET":"POST",headers:{Authorization:"Bearer "+this.token,Accept:"application/json",...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:"no-store",credentials:"same-origin",redirect:"error",signal:AbortSignal.timeout(body===undefined?15000:60000)});
+  const response=await fetch(this.endpoint+"/api/direct/"+path,{...this.pageRequest(),method:body===undefined?"GET":"POST",headers:{Authorization:"Bearer "+this.token,Accept:"application/json",...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:"no-store",credentials:this.endpoint?"omit":"same-origin",mode:this.endpoint?"cors":"same-origin",redirect:"error",signal:AbortSignal.timeout(body===undefined?15000:60000)});
   if(response.status===403)this.token="";
   if(!response.ok){let msg="Local monitoring request failed ("+response.status+")";try{const error=obj(await response.json()).error;if(typeof error==="string"&&error.length<300)msg=error}catch{}throw Error(msg)}
   return response.json() as Promise<unknown>;
