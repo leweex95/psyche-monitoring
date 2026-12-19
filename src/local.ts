@@ -1,7 +1,9 @@
 import {parseReport,type Report} from "./report";
 import {parseTrace,type Trace} from "./telemetry";
-export const LOCAL_ORIGIN="http://127.0.0.1:8765";
+import {LOCAL_ORIGIN,monitoringApiOrigin} from "./origin";
+export {LOCAL_ORIGIN,PAGES_ORIGIN,monitoringApiOrigin} from "./origin";
 export function isLocalOperator(){return window.location.origin===LOCAL_ORIGIN;}
+export function isMonitoringOperator(){return monitoringApiOrigin(window.location.origin)!==null;}
 export const LIVE_PROFILES=[{id:"deepseek-flash",name:"DeepSeek Flash"},{id:"deepseek-pro",name:"DeepSeek Pro"},{id:"openai",name:"OpenAI"},{id:"vio",name:"VIO"}] as const;
 export type LiveProfile=typeof LIVE_PROFILES[number]["id"];
 export type LocalPlan={mode:"fixture"|"safety"}|{mode:"live";authorized:true;profiles:LiveProfile[];openai_model:string;repetitions:number;max_output_tokens:number};
