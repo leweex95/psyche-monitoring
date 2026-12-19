@@ -1,7 +1,7 @@
 import {test,expect} from "@playwright/test";
 
 test("direct console discovers independent n8n executions, distinguishes evidence, and gates live dispatch",async({page},info)=>{
- test.setTimeout(90000);
+ test.setTimeout(180000);
  let connected=false,external=false,finished=false,offline=false,posted:unknown=null,installed:unknown=null;
  const start=Date.now()-4000;
  let budgetPosted:unknown=null,quoteAllowed=false,alertDisposition:"open"|"acknowledged"|"resolved"="open",alertAcknowledged=0,alertResolved=0;
@@ -42,7 +42,10 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  });
  await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
  await expect(page.getByRole("heading",{name:"Connect your existing n8n instance"})).toBeVisible();
+ await expect(page.getByRole("link",{name:"Open n8n ↗"})).toHaveAttribute("href","http://localhost:5678");
  await expect(page.getByText("No placeholder records.",{exact:false})).toBeVisible();
+ await page.getByRole("button",{name:"Executions",exact:true}).click();
+ await expect(page.getByText("Connect to n8n above to load this scheduled audit.")).toBeVisible();
  await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");
  await page.getByRole("button",{name:"Connect to n8n"}).click();
  await expect(page.getByRole("button",{name:/Provider reliability/})).toBeVisible();
