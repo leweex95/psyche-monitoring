@@ -23,6 +23,12 @@ Install versioned managed workflows through the UI. The service creates separate
 
 Run eligible workflows independently in n8n or from the monitoring UI. Paid provider runs require both launchers' explicit `-AllowLive` host opt-in, per-run authorization, a valid tariff and monetary policy, and a permitted server-side reservation. TextGenHub requires `-AllowTextGenHub` on the n8n launcher; optional unattended execution additionally requires `-AllowTextGenHubUnattended`. TextGenHub output-length and format targets are advisory, not hard token caps. No paid schedules or automatic paid retries. Scheduled browser evaluations share an exclusive lease; waiting is not model progress, and uncertain claims are never silently retried. Actual throughput is unverified. Local retrieval and longitudinal R4 need a separately provisioned supported local embedding model.
 
+## Workflow definitions
+
+Double-click any discovered workflow card to open its n8n editor. The selected workflow also has an Open in n8n link. The editor uses the n8n port configured for the local monitor.
+
+The monitor retains execution-relevant definition fingerprints and first/last observation times locally. A workflow keeps its n8n ID when edited. The inventory flags multiple observed definitions, and execution history identifies the saved definition where n8n supplies it. Historical comparisons require matching known fingerprints as well as compatible workload contracts. Older or unavailable snapshots remain unknown. Modified managed definitions remain visible, with execution controls and unverified outputs restricted until the trusted definition is restored.
+
 ## Evidence and FinOps
 
 The console discovers real n8n workflows and executions, follows observed native node/case/request progress, and displays only validated outputs correlated to the exact execution. Missing, stale, interrupted and unobserved evidence stays explicit. Unrelated workflow payloads are not retrieved. The private history, alerts and compatible comparisons use validated observed evidence, not CI fixture reports.

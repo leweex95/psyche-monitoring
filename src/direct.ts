@@ -10,8 +10,9 @@ import {DAILY_MODEL_SUITES,isModelKind,parseModelEvaluation,type ModelKind,type 
 
 export type DataKind="fixture"|"offline_evaluation"|"live";
 export type WorkflowKind="provider"|"safety"|"retrieval"|"safety-live"|ModelKind;
-export interface Execution {id:string;workflow_id:string;status:string;trigger:string;started_ms:number|null;stopped_ms:number|null;data_kind:DataKind|null;decision:string|null;output_available:boolean}
-export interface Workflow {id:string;name:string;active:boolean;kind:WorkflowKind|null;managed:boolean;schedule:boolean;latest:Execution|null}
+export interface Execution {workflow_fingerprint?:string|null;id:string;workflow_id:string;status:string;trigger:string;started_ms:number|null;stopped_ms:number|null;data_kind:DataKind|null;decision:string|null;output_available:boolean}
+export interface WorkflowVersion {fingerprint:string;first_seen_ms:number;last_seen_ms:number}
+export interface Workflow {fingerprint?:string|null;versions?:WorkflowVersion[];id:string;name:string;active:boolean;kind:WorkflowKind|null;managed:boolean;schedule:boolean;latest:Execution|null}
 export interface AlertEvidence {kind:string;message:string;evidence_id:string|null;status:"open"|"acknowledged"|"resolved"|"unavailable";acknowledged_ms:number|null;resolved_ms:number|null}
 export interface Alert extends Execution {alert:AlertEvidence}
 export interface Launch {workflow_id:string;mode:string;created_ms:number;status:string;execution_id:string|null}
@@ -49,9 +50,13 @@ function base(v:unknown):Omit<Execution,"data_kind"|"decision"|"output_available
  require(statusSet.has(status)&&triggerSet.has(trigger),"Invalid execution state");
  return {id:eid(o.id),workflow_id:id(o.workflow_id),status,trigger,started_ms:time(o.started_ms),stopped_ms:time(o.stopped_ms)};
 }
+function fingerprint(v:unknown):string|null{
+ if(v==null)return null;
+ const s=str(v,64);require(/^[a-f0-9]{64}$/.test(s),"Invalid workflow fingerprint");return s;
+}
 function execution(v:unknown):Execution{
  const o=obj(v);const kind=optional(o.data_kind);require(kind===null||kinds.has(kind),"Invalid data provenance");
- return {...base(o),data_kind:kind as DataKind|null,decision:optional(o.decision),output_available:bool(o.output_available)};
+ return {...base(o),workflow_fingerprint:fingerprint(o.workflow_fingerprint),data_kind:kind as DataKind|null,decision:optional(o.decision),output_available:bool(o.output_available)};
 }
 function alert(v:unknown):AlertEvidence{
  const o=obj(v),common={kind:str(o.kind),message:str(o.message,300)};
@@ -75,7 +80,12 @@ export function parseSnapshot(v:unknown):Snapshot{
  const o=obj(v);const endpoint=str(o.endpoint);require(/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(endpoint),"Invalid loopback endpoint");
  const workflows=arr(o.workflows,500).map(v=>{const w=obj(v);const kind=optional(w.kind);require(kind===null||kind==="provider"||kind==="safety"||kind==="retrieval"||kind==="safety-live"||isModelKind(kind),"Invalid workflow type");
  const latest=w.latest===null?null:execution(w.latest);
- const result:Workflow={id:id(w.id),name:str(w.name),active:bool(w.active),kind:kind as WorkflowKind|null,managed:bool(w.managed),schedule:bool(w.schedule),latest:latest?.data_kind==="fixture"?null:latest};
+ const versions=w.versions===undefined?[]:arr(w.versions,10000).map(v=>{
+  const r=obj(v),digest=fingerprint(r.fingerprint),first=time(r.first_seen_ms),last=time(r.last_seen_ms);
+  require(digest!==null&&first!==null&&last!==null&&last>=first,"Invalid workflow version");
+  return {fingerprint:digest!,first_seen_ms:first!,last_seen_ms:last!};
+ });
+ const result:Workflow={fingerprint:fingerprint(w.fingerprint),versions,id:id(w.id),name:str(w.name),active:bool(w.active),kind:kind as WorkflowKind|null,managed:bool(w.managed),schedule:bool(w.schedule),latest:latest?.data_kind==="fixture"?null:latest};
  require(!result.latest||result.latest.workflow_id===result.id,"Latest execution mismatch");return result});
  require(new Set(workflows.map(w=>w.id)).size===workflows.length,"Duplicate workflow");
  const launches=arr(o.launches,50).map(v=>{const l=obj(v);return {workflow_id:id(l.workflow_id),mode:str(l.mode),created_ms:time(l.created_ms)!,status:str(l.status),execution_id:l.execution_id===null?null:eid(l.execution_id)}});
