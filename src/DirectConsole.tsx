@@ -1,7 +1,8 @@
 import {n8nEditorOrigin} from "./origin";
 import {useEffect,useRef,useState} from "react";
 import {DirectClient,workflowLaunchAvailable,type Snapshot,type Workflow,type Execution,type Inspection,type Output,type DataKind,type LaunchPlan,type WorkflowKind} from "./direct";
-import {eligibleRate,compatible,compareRunCost,type Report} from "./report";
+import {eligibleRate,compatible,compareRunCost,type Report,type Portfolio} from "./report";
+import {ProviderExperimentDialog} from "./ProviderExperimentDialog";
 import {WorkflowTrace} from "./WorkflowTrace";
 import {OperationsOverview} from "./OperationsOverview";
 import {FinOpsPage,RunCost} from "./FinOpsPage";
@@ -38,9 +39,24 @@ const kindText=(k:DataKind|null)=>k==="fixture"?"Fixture · simulated providers"
 function Badge({status}:{status:string}){return <span className={"status "+cls(status)}>{pretty(status)}</span>}
 function Provenance({kind}:{kind:DataKind|null}){return <span className={"source-pill "+(kind??"unknown")}><span className="source-dot"/>{kindText(kind)}</span>}
 function Glyph({type}:{type:string}){return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{type==="workflows"?<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6h7v8M6 10v7h8"/></>:type==="alerts"?<><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>:type==="settings"?<><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></>:<><path d="M3 12h4l3-7 4 14 3-7h4"/></>}</svg>}
+function PortfolioDecision({portfolio}:{portfolio:Portfolio}){
+ const percent=(n:number|null)=>n===null?"—":(n*100).toFixed(1)+"%";
+ const cost=(n:number|null)=>n===null?"Not available":"$"+n.toPrecision(4);
+ return <section className="direct-evidence"><h3>Model selection</h3>
+  <p>{portfolio.recommended_profile?"Recommended profile: "+portfolio.recommended_profile:"No profile meets all evidence gates."}</p>
+  <p className="muted small">Support triage · Quality {percent(portfolio.thresholds.quality)} · Reliability {percent(portfolio.thresholds.reliability)} · Baseline {portfolio.baseline_run_id??"not selected"}</p>
+  <div className="table-scroll"><table aria-label="Model selection evidence"><thead><tr><th>Profile</th><th>Quality</th><th>Reliability</th><th>p95 ms</th><th>Estimated cost / pass</th><th>Decision</th></tr></thead>
+  <tbody>{portfolio.profiles.map(p=><tr key={p.profile_id}><th>{p.profile_id}<small className="muted">{p.provider} / {p.model??"Unknown model"}</small></th>
+   <td>{percent(p.quality)} ({p.passed}/{p.returned})</td><td>{percent(p.reliability)} ({p.returned}/{p.planned})</td>
+   <td>{p.p95_ms?.toFixed(1)??"—"}</td><td>{cost(p.cost_per_pass_usd)}</td>
+   <td>{p.eligible?"Eligible":p.exclusion_reasons.map(pretty).join("; ")}</td></tr>)}</tbody></table></div>
+  <p className="muted small">Exact-match quality on fixed synthetic tasks. Costs are estimates. Review sample size and regressions before selecting a model.</p>
+ </section>;
+}
 function ProviderOutput({report,baseline}:{report:Report;baseline:Report|null}){
  const rate=eligibleRate(report);const peers=baseline&&compatible(report,baseline)?baseline:null;
  return <section className="panel direct-output"><div className="trace-title"><div><h2>Validated benchmark output</h2><p className="muted small">Actual n8n terminal report, matched to local benchmark artifact.</p></div><Provenance kind={report.fixture_only?"fixture":"live"}/></div>
+ {report.portfolio&&<PortfolioDecision portfolio={report.portfolio}/>}
  {report.fixture_only&&<p className="direct-notice">Real n8n execution. Provider responses are simulated; no provider latency, token usage or cost measurements.</p>}
  <div className="direct-kpis">{[["Eligible success",rate===null?"—":(rate*100).toFixed(1)+"%"],["Planned probes",report.planned_probes],["Provider calls",report.logical_calls_observed],["Unknown calls",report.indeterminate_call_count],["Actual cost",report.actual_cost_usd===null?"Not reported":"$"+report.actual_cost_usd.toFixed(4)]].map(([label,value])=><div key={label} className="metric"><span className="eyebrow">{label}</span><strong className="metric-value">{value}</strong></div>)}</div>
  <div className="table-scroll"><table aria-label="Provider output"><thead><tr><th>Profile / probe</th><th>Passed / planned</th><th>Success</th><th>p50 / p95 ms</th><th>Input / output tokens</th>{peers&&<th>Change (pp)</th>}</tr></thead><tbody>{report.groups.map(g=>{const old=peers?.groups.find(b=>b.profile_id===g.profile_id&&b.probe===g.probe);const delta=g.success_rate===null||old?.success_rate==null?null:(g.success_rate-old.success_rate)*100;return <tr key={g.profile_id+"/"+g.probe}><th>{g.profile_id}<small className="muted">{pretty(g.probe)}</small></th><td>{g.statuses.passed??0} / {g.planned}</td><td>{g.success_rate===null?"—":(100*g.success_rate).toFixed(1)+"%"}</td><td>{g.latency_p50_ms?.toFixed(1)??"—"} / {g.latency_p95_ms?.toFixed(1)??"—"}</td><td>{g.input_tokens.reported_sum??"—"} / {g.output_tokens.reported_sum??"—"}</td>{peers&&<td>{delta===null?"—":(delta>0?"+":"")+delta.toFixed(1)}</td>}</tr>})}</tbody></table></div>
@@ -58,9 +74,11 @@ const blockedBrowser=(snapshot:Snapshot|null)=>!!snapshot&&(!!snapshot.browser_l
 const isModelEvaluation=(o:Output):o is ModelEvaluation=>"workflow_id" in o&&o.workflow_id==="model-evaluation";
 function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClose,onRun,busy,client}:{workflow:Workflow;liveEnabled:boolean;browserBlocked:boolean;dispatchAvailable:boolean;onClose:()=>void;onRun:(p:LaunchPlan)=>void;busy:boolean;client:DirectClient}){
  const [approved,setApproved]=useState(false);
+ const [portfolioMode,setPortfolioMode]=useState(false);
  const [provider,setProvider]=useState<"textgenhub"|"deepseek">(workflow.kind==="provider"?"deepseek":"textgenhub");
  const [quote,setQuote]=useState<Quote|null>(null),[quoteError,setQuoteError]=useState(""),[quoting,setQuoting]=useState(false);
  const browser=browserKind(workflow.kind),pilot=workflow.kind==="provider";
+ if(pilot&&portfolioMode)return <ProviderExperimentDialog client={client} liveEnabled={liveEnabled} dispatchAvailable={dispatchAvailable} busy={busy} onClose={onClose} onBack={()=>setPortfolioMode(false)} onRun={onRun}/>;
  const modelKind=isModelKind(workflow.kind)?workflow.kind:null;
  async function checkQuote(){
   setQuoting(true);setQuote(null);setApproved(false);setQuoteError("");
@@ -90,7 +108,7 @@ function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClos
    </fieldset>}
    {unsupported?<p className="direct-notice">DeepSeek evaluation is unavailable for this workflow. The endpoint diagnostic cannot run this suite.</p>:browser?<><p className="direct-notice">{workflow.kind==="safety-live"?"Runs 18 frozen safety cases.":modelKind==="eval-memory-review-4vr"?"Reviews 12 blind batches of frozen historical synthetic results.":"Runs the frozen evaluation cases for this suite."} Browser usage and billing may be unavailable. No paid fallback.</p>
     <label className="approval"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>I authorize this TextGenHub evaluation.</label></>
-   :pilot?<><p className="direct-notice">This tests the DeepSeek endpoint using the provider reliability workflow. It does not validate the other evaluation suites.</p>
+   :pilot?<><button className="secondary" onClick={()=>setPortfolioMode(true)}>Configure portfolio experiment</button><p className="direct-notice">This tests the DeepSeek endpoint using the provider reliability workflow. It does not validate the other evaluation suites.</p>
     {!liveEnabled&&<p className="direct-notice">Paid execution is disabled by the local host.</p>}
     <button className="secondary" disabled={!liveEnabled||!dispatchAvailable||quoting} onClick={()=>void checkQuote()}>{quoting?"Checking…":"Check monetary reservation"}</button>
     {quoteError&&<p role="alert" className="direct-notice">{quoteError}</p>}

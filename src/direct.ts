@@ -30,7 +30,8 @@ export interface EvaluationSuite {id:string;operation:string;evaluator_version:s
 export type Output=Report|SafetyReport|RetrievalReport|LiveSafetyReport|ModelEvaluation;
 export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[];source:string;observed_ms:number;output_state:string;output:Output|null;evaluation_progress?:RetrievalReport|null;model_evaluation_progress?:ModelEvaluation|null;live_safety_progress?:LiveSafetyReport|null}
 export interface Inspection extends Omit<Execution,"data_kind"|"decision"|"output_available">{detail:Detail|null;alert:AlertEvidence|null}
-export type LivePlan={mode:"live";authorized:true;profiles:string[];openai_model:string;repetitions:number;max_output_tokens:number};
+export type LivePlan={mode:"live";authorized:true;profiles:string[];openai_model:string;repetitions:number;max_output_tokens:number;
+ suite?:"support-triage-v1";minimum_quality?:number;baseline_run_id?:string|null;minimum_success_rate?:number;max_p95_increase_percent?:number};
 export type LaunchPlan={mode:"deepseek-pilot"|"provider-daily";authorized:true}|{mode:"safety"|"retrieval"}|LivePlan|{mode:ModelKind|"safety-live";authorized:true};
 const idPattern=/^[A-Za-z0-9_-]{1,96}$/;
 const statusSet=new Set(["new","running","waiting","success","error","canceled","crashed","unknown"]);

@@ -13,14 +13,24 @@ export interface Group {
   output_tokens: {reported_sum: number | null; observed_count: number; attempted_count: number};
   actual_cost_usd: number | null;
 }
+export interface PortfolioProfile {
+  profile_id:string; provider:string; model:string|null; planned:number; returned:number; passed:number;
+  quality:number|null; reliability:number|null; latency_samples:number; p50_ms:number|null; p95_ms:number|null;
+  estimated_cost_usd:number|null; cost_per_pass_usd:number|null; eligible:boolean;
+  exclusion_reasons:string[]; regressions:string[];
+}
+export interface Portfolio {
+  schema_version:1; suite:"support-triage-v1"; thresholds:{quality:number;reliability:number;max_p95_increase_percent:number};
+  baseline_run_id:string|null; profiles:PortfolioProfile[]; recommended_profile:string|null;
+}
 export interface Report {
   schema_version: 1; run_id: string; mode: Mode; fixture_only: boolean;
   execution_status: string; decision: string; planned_probes: number; status_counts: Counts;
   logical_calls_observed: number; indeterminate_call_count: number; actual_cost_usd: number | null;
   groups: Group[]; comparison: {baseline_run_id: string | null; regressions: string[]; missing_evidence: string[]};
   workflow_transport: {expected: number; observed: number; errors: number; statuses: Counts} | null;
-  source: {commit: string; dirty: boolean}; contract: {probe_version: string; mode: Mode; repetitions: number; timeout_seconds: number; max_output_tokens: number};
-  attention_required: boolean; latency_method: string; runner_sha256: string; finops?: FinOpsLedger|null;
+  source: {commit: string; dirty: boolean}; contract: {probe_version: string; mode: Mode; repetitions: number; timeout_seconds: number; max_output_tokens: number; suite?:"support-triage-v1"};
+  attention_required: boolean; latency_method: string; runner_sha256: string; finops?: FinOpsLedger|null; portfolio?:Portfolio;
 }
 type Obj = Record<string, unknown>;
 function obj(x: unknown, name: string): Obj {
@@ -59,10 +69,36 @@ function group(x: unknown): Group {
   const rate=q("success_rate"); if(rate!==null && rate>1) throw Error("Invalid success rate");
   return {profile_id:s("profile_id"),provider:s("provider"),requested_model:nullableString(g.requested_model,"model"),thinking:bool(g.thinking,"thinking"),probe:s("probe"),planned:n("planned"),statuses:counts(g.statuses,"statuses"),eligible_observed:n("eligible_observed"),success_rate:rate,logical_calls_observed:n("logical_calls_observed"),latency_samples:n("latency_samples"),latency_p50_ms:q("latency_p50_ms"),latency_p95_ms:q("latency_p95_ms"),ttft_samples:n("ttft_samples"),ttft_p50_ms:q("ttft_p50_ms"),ttft_p95_ms:q("ttft_p95_ms"),failure_classes:counts(g.failure_classes,"failure classes"),model_identity:counts(g.model_identity,"model identity"),input_tokens:tokens(g.input_tokens),output_tokens:tokens(g.output_tokens),actual_cost_usd:q("actual_cost_usd")};
 }
+function parsePortfolio(x:unknown,groups:Group[]):Portfolio {
+  const p=obj(x,"portfolio"), t=obj(p.thresholds,"portfolio thresholds");
+  if(p.schema_version!==1||p.suite!=="support-triage-v1"||!Array.isArray(p.profiles)||!p.profiles.length||p.profiles.length>8) throw Error("Invalid portfolio");
+  const rate=(v:unknown,n:string)=>{const a=num(v,n,false);if(a>1)throw Error("Invalid "+n);return a};
+  const reasons=new Set(["quality_below_threshold","reliability_below_threshold","cost_evidence_incomplete","latency_evidence_missing","model_identity_unverified","regression_detected","comparison_evidence_incomplete"]);
+  const profiles=p.profiles.map(v=>{
+    const r=obj(v,"portfolio profile"), id=str(r.profile_id,"profile"), provider=str(r.provider,"provider"), model=nullableString(r.model,"model");
+    const planned=num(r.planned,"planned"), returned=num(r.returned,"returned"), passed=num(r.passed,"passed"), samples=num(r.latency_samples,"latency samples");
+    const matching=groups.filter(g=>g.profile_id===id);
+    if(!matching.length||matching.some(g=>g.provider!==provider||g.requested_model!==model)||matching.reduce((n,g)=>n+g.planned,0)!==planned
+      ||passed>returned||returned>planned||samples>returned) throw Error("Portfolio identity or count mismatch");
+    const exclusions=strings(r.exclusion_reasons,"exclusions"), eligible=bool(r.eligible,"eligible");
+    if(exclusions.some(e=>!reasons.has(e))||eligible!==(exclusions.length===0)) throw Error("Invalid portfolio eligibility");
+    return {profile_id:id,provider,model,planned,returned,passed,quality:r.quality===null?null:rate(r.quality,"quality"),
+      reliability:r.reliability===null?null:rate(r.reliability,"reliability"),latency_samples:samples,
+      p50_ms:nullable(r.p50_ms,"p50"),p95_ms:nullable(r.p95_ms,"p95"),estimated_cost_usd:nullable(r.estimated_cost_usd,"cost"),
+      cost_per_pass_usd:nullable(r.cost_per_pass_usd,"cost per pass"),eligible,exclusion_reasons:exclusions,regressions:strings(r.regressions,"regressions")};
+  });
+  const recommended=nullableString(p.recommended_profile,"recommended profile");
+  if(new Set(profiles.map(r=>r.profile_id)).size!==profiles.length||recommended!==null&&!profiles.some(r=>r.profile_id===recommended&&r.eligible)) throw Error("Invalid portfolio recommendation");
+  const max=num(t.max_p95_increase_percent,"p95 threshold",false);if(max>1000)throw Error("Invalid p95 threshold");
+  return {schema_version:1,suite:"support-triage-v1",thresholds:{quality:rate(t.quality,"quality threshold"),reliability:rate(t.reliability,"reliability threshold"),max_p95_increase_percent:max},
+    baseline_run_id:nullableString(p.baseline_run_id,"baseline"),profiles,recommended_profile:recommended};
+}
 export function parseReport(x: unknown): Report {
   const r=obj(x,"report"), c=obj(r.contract,"contract"), s=obj(r.source,"source"), cmp=obj(r.comparison,"comparison");
   if(r.schema_version!==1) throw Error("Only report schema version 1 is supported");
   const mode=r.mode; if(mode!=="fixture" && mode!=="live") throw Error("Invalid mode");
+  if(c.suite!==undefined&&c.suite!=="support-triage-v1") throw Error("Invalid benchmark suite");
+  if(r.portfolio!==undefined&&(mode!=="live"||c.suite!=="support-triage-v1")) throw Error("Portfolio requires a live triage report");
   if(c.mode!==mode || r.fixture_only!==(mode==="fixture")) throw Error("Inconsistent report mode");
   if(!Array.isArray(r.groups)||r.groups.length>120||!r.groups.length) throw Error("Invalid groups");
   const groups=r.groups.map(group), planned=num(r.planned_probes,"planned probes"), status_counts=counts(r.status_counts,"status counts");
@@ -76,7 +112,7 @@ export function parseReport(x: unknown): Report {
   if(groups.reduce((sum,g)=>sum+g.logical_calls_observed,0)!==calls)throw Error("Inconsistent observed call totals");
   if(mode==="fixture" && (calls!==0 || cost!==null || groups.some(g=>g.logical_calls_observed!==0 || g.latency_samples!==0 || g.ttft_samples!==0 || g.latency_p50_ms!==null || g.latency_p95_ms!==null || g.ttft_p50_ms!==null || g.ttft_p95_ms!==null || g.actual_cost_usd!==null))) throw Error("Fixture contains live measurement claims");
   const finops=r.finops==null?null:parseFinOpsLedger(r.finops);if(finops&&(mode!=="live"||finops.entries.length!==calls+num(r.indeterminate_call_count,"indeterminate calls")))throw Error("FinOps attempt count mismatch");
-  return {finops,schema_version:1,run_id:str(r.run_id,"run ID"),mode,fixture_only:mode==="fixture",execution_status:str(r.execution_status,"execution status"),decision:str(r.decision,"decision"),planned_probes:planned,status_counts,logical_calls_observed:calls,indeterminate_call_count:num(r.indeterminate_call_count,"indeterminate calls"),actual_cost_usd:cost,groups,comparison:{baseline_run_id:nullableString(cmp.baseline_run_id,"baseline"),regressions:strings(cmp.regressions,"regressions"),missing_evidence:strings(cmp.missing_evidence,"missing evidence")},workflow_transport:transport,source:{commit:str(s.commit,"commit"),dirty:bool(s.dirty,"dirty")},contract:{probe_version:str(c.probe_version,"probe version"),mode,repetitions:num(c.repetitions,"repetitions"),timeout_seconds:num(c.timeout_seconds,"timeout"),max_output_tokens:num(c.max_output_tokens,"max tokens")},attention_required:typeof r.attention_required==="boolean"?r.attention_required:mode==="fixture"||r.decision!=="pass",latency_method:str(r.latency_method,"latency method"),runner_sha256:str(r.runner_sha256,"runner hash")};
+  return {finops,...(r.portfolio===undefined?{}:{portfolio:parsePortfolio(r.portfolio,groups)}),schema_version:1,run_id:str(r.run_id,"run ID"),mode,fixture_only:mode==="fixture",execution_status:str(r.execution_status,"execution status"),decision:str(r.decision,"decision"),planned_probes:planned,status_counts,logical_calls_observed:calls,indeterminate_call_count:num(r.indeterminate_call_count,"indeterminate calls"),actual_cost_usd:cost,groups,comparison:{baseline_run_id:nullableString(cmp.baseline_run_id,"baseline"),regressions:strings(cmp.regressions,"regressions"),missing_evidence:strings(cmp.missing_evidence,"missing evidence")},workflow_transport:transport,source:{commit:str(s.commit,"commit"),dirty:bool(s.dirty,"dirty")},contract:{...(c.suite==="support-triage-v1"?{suite:"support-triage-v1" as const}:{}),probe_version:str(c.probe_version,"probe version"),mode,repetitions:num(c.repetitions,"repetitions"),timeout_seconds:num(c.timeout_seconds,"timeout"),max_output_tokens:num(c.max_output_tokens,"max tokens")},attention_required:typeof r.attention_required==="boolean"?r.attention_required:mode==="fixture"||r.decision!=="pass",latency_method:str(r.latency_method,"latency method"),runner_sha256:str(r.runner_sha256,"runner hash")};
 }
 export function parseImport(raw: string): Report[] {
   if(raw.length>2_000_000) throw Error("Report exceeds 2 MB limit");
