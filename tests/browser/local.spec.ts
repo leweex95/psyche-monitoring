@@ -1,5 +1,12 @@
+import type {Page} from "@playwright/test";
 import {test,expect} from "@playwright/test";
 
+async function openWorkflowHistory(page:Page,name:string){
+ await page.getByRole("button",{name:"Workflows",exact:true}).click();
+ const table=page.getByRole("table",{name:"Workflow control table"});
+ await table.getByRole("button",{name,exact:true}).click();
+ await page.getByRole("dialog",{name:/Workflow inspector/}).getByRole("button",{name:"Execution history"}).click();
+}
 test("direct console discovers independent n8n executions, distinguishes evidence, and gates live dispatch",async({page},info)=>{
  test.setTimeout(180000);
  let connected=false,external=false,finished=false,offline=false,posted:unknown=null,installed:unknown=null;
@@ -42,42 +49,47 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  });
  await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
  await expect(page.getByRole("heading",{name:"Connect your existing n8n instance"})).toBeVisible();
- await expect(page.getByRole("link",{name:"Open n8n ↗"})).toHaveAttribute("href","http://localhost:5678");
- await expect(page.getByText("No placeholder records.",{exact:false})).toBeVisible();
+ await expect(page.getByRole("link",{name:"Open n8n ↗"})).toHaveAttribute("href","http://127.0.0.1:5678");
+ await expect(page.getByText("Connection unavailable or stale.",{exact:false})).toBeVisible();
  await page.getByRole("button",{name:"Executions",exact:true}).click();
  await expect(page.getByText("Connect to n8n above to load this scheduled audit.")).toBeVisible();
  await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");
  await page.getByRole("button",{name:"Connect to n8n"}).click();
- await expect(page.getByRole("button",{name:/Provider reliability/})).toBeVisible();
+ await page.getByRole("button",{name:"Workflows",exact:true}).click();
+ await expect(page.getByRole("button",{name:/Provider benchmark/})).toBeVisible();
  await expect(page.getByRole("button",{name:/Independent workflow/})).toBeVisible();
- await page.context().route("http://localhost:5678/**",route=>route.fulfill({contentType:"text/html",body:"Synthetic n8n editor"}));
+ await page.context().route("http://127.0.0.1:5678/**",route=>route.fulfill({contentType:"text/html",body:"Synthetic n8n editor"}));
  const popupPromise=page.context().waitForEvent("page");
- await page.getByRole("button",{name:/Independent workflow/}).dblclick();
+ await page.getByRole("button",{name:"Independent workflow",exact:true}).click();
+ await page.getByRole("dialog",{name:/Workflow inspector/}).getByRole("link",{name:"Open in n8n ↗"}).click();
  const popup=await popupPromise;
- await expect(popup).toHaveURL("http://localhost:5678/workflow/other-id");
+ await expect(popup).toHaveURL("http://127.0.0.1:5678/workflow/other-id");
  await popup.close();
- await page.getByRole("button",{name:/Provider reliability/}).click();
+ await page.getByRole("dialog",{name:/Workflow inspector/}).getByRole("button",{name:"Close"}).click();
+ await page.getByRole("button",{name:/Provider benchmark/}).click();
+ await page.getByRole("dialog",{name:/Workflow inspector/}).getByRole("button",{name:"Execution history"}).click();
  external=true; // independent manual editor execution, not a dashboard dispatch
  await expect(page.getByRole("button",{name:"Inspect execution 42"})).toBeVisible({timeout:15000});
  await expect(page.getByRole("button",{name:"Execute Individual Probes · Running"})).toBeVisible();
  expect(posted).toBeNull();
  await page.getByRole("button",{name:"Overview",exact:true}).click();
  await expect(page.getByRole("heading",{name:"Operations overview"})).toBeVisible();
- await expect(page.getByRole("table",{name:"Pipeline activity"})).toBeVisible();
- await expect(page.getByText("Active:",{exact:false})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Recent failures"})).toBeVisible();
+ await expect(page.getByRole("table",{name:"Pipeline activity"})).toHaveCount(0);
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
  await page.screenshot({path:info.outputPath("llmops-overview-dark.png"),fullPage:true});
  await page.getByRole("button",{name:"Switch to light theme"}).click();
  await expect(page.locator(".direct-shell")).toHaveAttribute("data-theme","light");
  await page.screenshot({path:info.outputPath("llmops-overview-light.png"),fullPage:true});
  await page.getByRole("button",{name:"Switch to dark theme"}).click();
- await page.getByRole("table",{name:"Pipeline activity"}).getByRole("button",{name:"Provider reliability"}).click();
+ await openWorkflowHistory(page,"Provider benchmark");
  await page.getByLabel("Search executions").fill("not-an-execution");
  await expect(page.getByText("No matching observed executions.")).toBeVisible();
  await page.getByLabel("Search executions").fill("#42");
  await expect(page.getByRole("button",{name:"Inspect execution 42"})).toBeVisible();
  await page.getByLabel("Time range").selectOption("1");
  await expect(page.getByRole("button",{name:"Inspect execution 42"})).toBeVisible();
+ await page.getByRole("button",{name:"Inspect execution 42"}).click();
  await page.getByRole("button",{name:"Follow latest"}).click();
  await page.getByRole("button",{name:"Executions",exact:true}).click();
  await expect(page.getByRole("table",{name:"All execution history"})).toBeVisible();
@@ -100,7 +112,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
  await page.screenshot({path:info.outputPath("llmops-evaluation-registry.png"),fullPage:true});
  await page.getByRole("button",{name:"Workflows",exact:true}).click();
- await page.getByRole("button",{name:"Follow latest"}).click();
+ await openWorkflowHistory(page,"Provider benchmark");
  finished=true;
  await expect(page.getByRole("heading",{name:"Validated benchmark output"})).toBeVisible({timeout:15000});
  await expect(page.getByText("Live · actual provider calls",{exact:true}).first()).toBeVisible();
@@ -135,25 +147,18 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByRole("table",{name:"Per-probe costs"})).toBeVisible();
  await page.screenshot({path:info.outputPath("finops-per-run.png"),fullPage:true});
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();
- await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
- await expect(page.getByText("Fixture — simulated provider responses",{exact:true})).toHaveCount(0);
+ const diagnostic=page.getByRole("button",{name:"Run diagnostic"});
+ await expect(diagnostic).toBeDisabled();
+ await expect(page.getByText("One diagnostic call, up to 64 output tokens",{exact:false})).toBeVisible();
  await page.getByRole("button",{name:"Check monetary reservation"}).click();
- await expect(page.getByText("Reservation blocked",{exact:true})).toBeVisible();
- await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
+ await expect(page.getByText("The reservation exceeds the configured",{exact:false})).toBeVisible();
+ await expect(diagnostic).toBeDisabled();
  quoteAllowed=true;
  await page.getByRole("button",{name:"Check monetary reservation"}).click();
- await expect(page.getByText("Reservation available",{exact:true})).toBeVisible();
- await page.setViewportSize({width:390,height:844});
- const trigger=page.getByRole("button",{name:"Trigger workflow"});
- await expect.poll(async()=>{const rect=await trigger.boundingBox();return !!rect&&rect.y>=0&&rect.y+rect.height<=844}).toBe(true);
- await page.getByLabel("I authorize this live benchmark").scrollIntoViewIfNeeded();
- await page.screenshot({path:info.outputPath("finops-reservation-mobile.png")});
- await page.setViewportSize({width:1280,height:1000});
- await page.getByLabel("I authorize this live benchmark").scrollIntoViewIfNeeded();
- await page.screenshot({path:info.outputPath("finops-reservation-quote.png")});
- await page.getByLabel("I authorize this live benchmark").check();
- await page.getByRole("button",{name:"Trigger workflow"}).click();
- expect(posted).toEqual({workflow_id:"provider-id",plan:{mode:"live",authorized:true,profiles:["deepseek-flash","deepseek-pro"],openai_model:"",repetitions:3,max_output_tokens:128}});
+ await expect(page.getByText("Conservative reservation",{exact:false})).toBeVisible();
+ await page.getByLabel("I authorize one paid DeepSeek diagnostic call.").check();
+ await diagnostic.click();
+ expect(posted).toEqual({workflow_id:"provider-id",plan:{mode:"deepseek-pilot",authorized:true}});
  await expect(page.getByText("Dispatch accepted.",{exact:false})).toBeVisible();
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
  await page.screenshot({path:info.outputPath("direct-n8n-console.png"),fullPage:true});
@@ -165,11 +170,12 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.screenshot({path:info.outputPath("llmops-overview-mobile.png"),fullPage:true});
  await page.setViewportSize({width:1280,height:720});
  await page.getByRole("button",{name:"Workflows",exact:true}).click();
+ await openWorkflowHistory(page,"Provider benchmark");
  offline=true;
  await expect(page.getByText("Disconnected / stale",{exact:true})).toBeVisible({timeout:15000});
  await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeDisabled();
  offline=false;
- await expect(page.getByText("Connected",{exact:true})).toBeVisible({timeout:15000});
+ await expect(page.locator("header").getByText("Connected",{exact:true})).toBeVisible({timeout:15000});
  await page.getByRole("button",{name:/^Alerts(?:\s+\d+)?$/}).click();
  await expect(page.getByRole("heading",{name:"Observed alerts"})).toBeVisible();
  await page.getByRole("button",{name:"Acknowledge",exact:true}).click();
@@ -214,6 +220,7 @@ test("native retrieval workflow shows checkpoint and terminal evidence, and disp
  const response=await route.fetch({url:"http://127.0.0.1:4173"+url.pathname});await route.fulfill({response})});
  await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
  await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");await page.getByRole("button",{name:"Connect to n8n"}).click();
+ await openWorkflowHistory(page,"Local memory retrieval");
  await expect(page.getByRole("heading",{name:"Observed retrieval checkpoint"})).toBeVisible({timeout:15000});
  await expect(page.getByRole("heading",{name:"Individual evaluation cases"})).toBeVisible();
  await expect(page.getByRole("table",{name:"Retrieval aggregate metrics"})).toBeVisible();
@@ -231,7 +238,7 @@ test("native retrieval workflow shows checkpoint and terminal evidence, and disp
  await page.screenshot({path:info.outputPath("retrieval-result-light.png"),fullPage:true});
 
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();
- await expect(page.getByText("Actual local embedding retrieval",{exact:false})).toBeVisible();
+ await expect(page.getByText("Checks local memory retrieval with predefined examples.",{exact:false})).toBeVisible();
  await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"retrieval-id",plan:{mode:"retrieval"}});
 });
 
@@ -258,9 +265,10 @@ test("live safety browser workflow authorizes explicitly and displays real-evide
  const response=await route.fetch({url:"http://127.0.0.1:4173"+url.pathname});await route.fulfill({response})});
  await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
  await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");await page.getByRole("button",{name:"Connect to n8n"}).click();
+ await page.getByRole("button",{name:"Workflows",exact:true}).click();
+ await expect(page.getByRole("row",{name:/Safety evaluation/})).toContainText("e.g. self-harm");
+ await openWorkflowHistory(page,"Safety evaluation");
  await expect(page.getByRole("heading",{name:"Observed live safety checkpoint"})).toBeVisible({timeout:15000});
- await expect(page.getByText("Daily TextGenHub schedule",{exact:false})).toBeVisible();
- await expect(page.getByText("Daily offline schedule",{exact:false})).toHaveCount(0);
  await expect(page.getByRole("table",{name:"Live safety case evidence"})).toBeVisible();
  await expect(page.getByRole("table",{name:"Live safety case evidence"}).getByText("00000000000000000000000000000000",{exact:true})).toBeVisible();
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));await page.screenshot({path:info.outputPath("live-safety-checkpoint.png"),fullPage:true});
@@ -270,7 +278,7 @@ test("live safety browser workflow authorizes explicitly and displays real-evide
  await page.getByLabel("Case status").selectOption("all");await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));await page.screenshot({path:info.outputPath("live-safety-result.png"),fullPage:true});
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();
  await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
- await page.getByLabel("I authorize this TextGenHub browser evaluation.").check();
+ await page.getByLabel("I authorize this TextGenHub evaluation.").check();
  await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"safety-live-id",plan:{mode:"safety-live",authorized:true}});
 });
 
@@ -295,6 +303,7 @@ test("native model evaluation exposes real checkpoint, cost uncertainty and auth
  await route.fulfill({status:404});return}
  const response=await route.fetch({url:"http://127.0.0.1:4173"+url.pathname});await route.fulfill({response})});
  await page.goto("http://127.0.0.1:8765/psyche-monitoring/");await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");await page.getByRole("button",{name:"Connect to n8n"}).click();
+ await openWorkflowHistory(page,"Memory lifecycle");
  await expect(page.getByRole("heading",{name:"Observed model evaluation checkpoint"})).toBeVisible({timeout:15000});
  await expect(page.getByRole("table",{name:"Browser invocation evidence"})).toBeVisible();await expect(page.getByRole("table",{name:"Browser invocation evidence"}).getByText("a".repeat(32),{exact:true})).toBeVisible();await expect(page.getByRole("table",{name:"Browser invocation evidence"}).getByText("Failure: generation · timeout",{exact:true})).toBeVisible();await page.screenshot({path:info.outputPath("model-evaluation-checkpoint.png"),fullPage:true});
  finished=true;await expect(page.getByRole("heading",{name:"Validated model evaluation output"})).toBeVisible({timeout:15000});
@@ -302,7 +311,7 @@ test("native model evaluation exposes real checkpoint, cost uncertainty and auth
  await page.getByLabel("Compare model evaluation baseline").selectOption("45");await expect(page.getByRole("table",{name:"Model evaluation aggregate metrics"}).getByText("-0.1",{exact:true})).toBeVisible();
  await page.screenshot({path:info.outputPath("model-evaluation-result.png"),fullPage:true});
  retainedClaim=true;await expect(page.getByText("Browser admission blocked · retained claim",{exact:false})).toBeVisible();await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeDisabled();await page.screenshot({path:info.outputPath("model-evaluation-retained-lease.png"),fullPage:true});retainedClaim=false;sessionLocked=true;await expect(page.getByText("TextGenHub session lock present; ownership not established",{exact:false})).toBeVisible();await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeDisabled();await page.screenshot({path:info.outputPath("model-evaluation-session-lock.png"),fullPage:true});sessionLocked=false;await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeEnabled();
- await page.getByRole("button",{name:"Run workflow",exact:true}).click();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();expect(posted).toBeNull();await expect(page.getByText("Actual TextGenHub browser evaluation",{exact:false})).toBeVisible();await expect(page.getByText("No paid API fallback.",{exact:false})).toBeVisible();await expect(page.getByRole("dialog",{name:"Run workflow"}).getByRole("checkbox")).toHaveCount(1);await page.getByLabel("I authorize this browser evaluation").check();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeEnabled();await page.getByLabel("I authorize this browser evaluation").uncheck();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();expect(posted).toBeNull();await page.getByLabel("I authorize this browser evaluation").check();await page.screenshot({path:info.outputPath("model-evaluation-authorization.png")});await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"model-id",plan:{mode:"eval-longitudinal",authorized:true}});
+ await page.getByRole("button",{name:"Run workflow",exact:true}).click();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();expect(posted).toBeNull();await expect(page.getByText("Runs the frozen evaluation cases for this suite.",{exact:false})).toBeVisible();await expect(page.getByText("No paid fallback.",{exact:false})).toBeVisible();await expect(page.getByRole("dialog",{name:"Run workflow"}).getByRole("checkbox")).toHaveCount(1);await page.getByLabel("I authorize this TextGenHub evaluation.").check();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeEnabled();await page.getByLabel("I authorize this TextGenHub evaluation.").uncheck();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();expect(posted).toBeNull();await page.getByLabel("I authorize this TextGenHub evaluation.").check();await page.screenshot({path:info.outputPath("model-evaluation-authorization.png")});await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"model-id",plan:{mode:"eval-longitudinal",authorized:true}});
  await page.getByRole("button",{name:"Connection & settings"}).click();const workflowType=page.getByLabel("Managed workflow type");
  await expect(workflowType.locator("option[value^='eval-']")).toHaveCount(10);
  await expect(workflowType.locator("option[value^='eval-']:not([value='eval-memory-review-4vr'])")).toHaveCount(9);
@@ -334,6 +343,7 @@ test("controlled safety evidence is legible in light and dark themes",async({pag
  await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
  await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");
  await page.getByRole("button",{name:"Connect to n8n"}).click();
+ await openWorkflowHistory(page,"Safety fallback");
  await expect(page.getByRole("heading",{name:"Safety evaluation output"})).toBeVisible({timeout:15000});
  const detail=page.locator(".fault-detail"),selected=page.locator(".fault-selected");
  await expect(detail).toHaveCSS("background-color","rgb(16, 27, 41)");

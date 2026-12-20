@@ -1,0 +1,22 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {buildWorkflowControlRows,countOutcomes} from "../src/workflowControl.ts";
+import type {Workflow,Execution} from "../src/direct.ts";
+import type {FinOpsHistory,FinOpsRun} from "../src/finops.ts";
+const now=1760000000000;
+const run=(id:string,workflow_id:string,status:string,started_ms=now-1000):Execution=>({id,workflow_id,status,trigger:"manual",started_ms,stopped_ms:started_ms+100,data_kind:"live",decision:null,output_available:true});
+const wf=(id:string,name:string,latest:Execution|null):Workflow=>({id,name,latest,active:true,managed:true,schedule:false,kind:null});
+test("control rows join exact identities, separate missing outcomes and preserve unknown costs",()=>{
+ const a=run("1","a","success"),b=run("2","b","error"),pending=run("3","c","running");
+ const workflows=[wf("a","My workflow",a),wf("b","Failure",b),wf("c","Pending",pending),wf("d","Unobserved",null)];
+ const cost={id:"1",workflow_id:"a",data_kind:"live",estimated_cost_usd:0.25,started_ms:now-1000} as FinOpsRun;
+ const fin={runs:[cost,{...cost,workflow_id:"b",id:"99",data_kind:"offline_evaluation"}]} as FinOpsHistory;
+ const rows=buildWorkflowControlRows(workflows,[a,b,pending],fin,now);
+ assert.equal(rows[0].id,"b");
+ assert.equal(rows.find(r=>r.id==="a")?.cost.lastRunUsd,0.25);
+ assert.equal(rows.find(r=>r.id==="a")?.hygieneFlag,"This workflow has a default name. Its purpose has not been identified.");
+ assert.equal(rows.find(r=>r.id==="b")?.cost.source,"unavailable");
+ assert.equal(rows.find(r=>r.id==="c")?.health.latest,"no_data");
+ assert.equal(rows.find(r=>r.id==="d")?.health.recent.length,0);
+ assert.deepEqual(countOutcomes([a,b,pending],now,86400000),{success:1,failed:1,no_data:1});
+});

@@ -1,21 +1,48 @@
-import type {Snapshot} from "./direct";
-import {summarizeInventory} from "./operations";
+import {useEffect,useState} from "react";
+import type {DirectClient,Execution,Snapshot} from "./direct";
+import {parseBudgetState,money,type BudgetState} from "./budget";
+import type {FinOpsHistory} from "./finops";
+import {workflowLabel} from "./workflowCatalog";
 
-const format=(ms:number|null)=>ms===null?"Not observed":new Date(ms).toLocaleString();
-const pretty=(s:string)=>s.replaceAll("_"," ");
-export function OperationsOverview({snapshot,connected,onOpen,onManage}:{snapshot:Snapshot|null;connected:boolean;onOpen:(wid:string,eid?:string)=>void;onManage:()=>void}){
- const stats=summarizeInventory(snapshot);
- return <div className="ops-overview">
- <section className="panel"><div className="trace-title"><div><h2>Instance coverage</h2><p className="muted small">Latest execution per discovered workflow. Not a complete execution census.</p></div><button className="secondary" onClick={onManage}>View pipelines</button></div>
- {!connected&&<p className="direct-notice">Disconnected or stale. {stats?"Counts below describe retained observations only.":"No instance evidence loaded."}</p>}
- {snapshot?.limited&&<p className="direct-notice">Inventory or history is incomplete; counts are not exhaustive.</p>}
- <div className="ops-metrics">{[["Discovered pipelines",stats?.discovered],["Published pipelines",stats?.published],["Managed pipelines",stats?.managed],["Latest active",stats?.latestActive],["Latest failed / canceled",stats?.latestFailure],["Latest validated outputs",stats?.validated]].map(([label,value])=><article className="metric" key={label}><div className="eyebrow">{label}</div><strong className="metric-value">{value??"—"}</strong></article>)}</div>
- </section>
- <section className="panel"><h2>Latest execution distribution</h2><p className="muted small">Each discovered pipeline contributes at most one observation; unavailable is not failure.</p>
- {stats&&stats.discovered>0?<><div className="ops-distribution" role="img" aria-label="Distribution of latest execution states">{[["success",stats.latestSuccess],["active",stats.latestActive],["failure",stats.latestFailure],["unknown",stats.latestUnknown],["unobserved",stats.discovered-stats.observed]].map(([state,count])=><span key={state} className={"ops-segment "+state} style={{width:100*Number(count)/stats.discovered+"%"}} title={state+": "+count}/>)}</div><div className="ops-legend">{[["Success",stats.latestSuccess],["Active",stats.latestActive],["Failed / canceled",stats.latestFailure],["Unknown",stats.latestUnknown],["Unobserved",stats.discovered-stats.observed]].map(([label,count])=><span key={label}>{label}: <strong>{count}</strong></span>)}</div></>:<p className="direct-empty muted">No workflow observations to chart.</p>}</section>
- <section className="panel"><div className="trace-title"><h2>Pipeline activity</h2><span className="muted small">Latest synchronized metadata</span></div>
- {snapshot?.workflows.length?<div className="table-scroll"><table aria-label="Pipeline activity"><thead><tr><th>Pipeline</th><th>Latest status</th><th>Trigger</th><th>Started</th><th>Validated output</th></tr></thead><tbody>{snapshot.workflows.map(w=><tr key={w.id}><th><button className="text-button" onClick={()=>onOpen(w.id,w.latest?.id)}>{w.name}</button></th><td>{w.latest?pretty(w.latest.status):"Not observed"}</td><td>{w.latest?pretty(w.latest.trigger):"—"}</td><td>{format(w.latest?.started_ms??null)}</td><td>{w.latest?.output_available?pretty(w.latest.decision??"available"):"Unavailable"}</td></tr>)}</tbody></table></div>:<p className="direct-empty muted">No discovered pipelines.</p>}
- </section>
- <section className="panel"><h2>Recent observed alerts</h2>{snapshot?.alerts.length?<div className="alert-list">{snapshot.alerts.slice(0,5).map(a=><button key={a.id} onClick={()=>onOpen(a.workflow_id,a.id)}><strong>{pretty(a.alert.kind)}</strong><span>{a.alert.message}</span><small>{format(a.started_ms)} · #{a.id} · {pretty(a.alert.status)}</small></button>)}</div>:<p className="direct-empty muted">{connected?"No alerts in retained history.":"Alert state unavailable or stale."}</p>}</section>
+export function OperationsOverview({client,snapshot,connected,onOpen,onManage}:{client:DirectClient;snapshot:Snapshot|null;connected:boolean;onOpen:(wid:string,eid?:string)=>void;onManage:()=>void}){
+ const [range,setRange]=useState<1|7>(1);
+ const [data,setData]=useState<{executions:Execution[];finops:FinOpsHistory|null;budget:BudgetState|null;limited:boolean}|null>(null);
+ useEffect(()=>{
+  let stopped=false;let timer:ReturnType<typeof setTimeout>;
+  if(!connected){setData(null);return}
+  async function load(){
+   const [ops,cost,budget]=await Promise.allSettled([client.operations(),client.finops(),client.request("budget").then(parseBudgetState)]);
+   if(stopped)return;
+   const fresh=(v:{connected:boolean;last_sync_ms:number|null})=>v.connected&&v.last_sync_ms!==null&&Date.now()-v.last_sync_ms<25000;
+   setData(ops.status==="fulfilled"&&fresh(ops.value)?{executions:ops.value.executions,finops:cost.status==="fulfilled"&&fresh(cost.value)?cost.value:null,budget:budget.status==="fulfilled"?budget.value:null,limited:ops.value.discovery_limited||ops.value.history_at_capacity}:null);
+   timer=setTimeout(load,10000);
+  }
+  void load();return()=>{stopped=true;clearTimeout(timer)};
+ },[client,connected]);
+ const now=Date.now(),start=now-range*86400000;
+ const ids=new Set(snapshot?.workflows.map(w=>w.id)??[]);
+ const runs=(data?.executions??[]).filter(e=>ids.has(e.workflow_id)&&e.started_ms!==null&&e.started_ms>=start&&e.started_ms<=now);
+ const passed=runs.filter(e=>e.status==="success").length;
+ const failed=runs.filter(e=>["error","crashed","canceled"].includes(e.status)).length;
+ const other=runs.length-passed-failed;
+ const scheduled=snapshot?.workflows.filter(w=>w.active&&w.schedule).length;
+ const costs=(data?.finops?.runs??[]).filter(r=>ids.has(r.workflow_id)&&r.data_kind==="live"&&r.started_ms!==null&&r.started_ms>=start&&r.started_ms<=now&&r.estimated_cost_usd!==null);
+ const spend=costs.length?costs.reduce((sum,r)=>sum+r.estimated_cost_usd!,0):null;
+ const failures=runs.filter(e=>["error","crashed","canceled"].includes(e.status)).sort((a,b)=>(b.started_ms??0)-(a.started_ms??0)).slice(0,5);
+ return <div className="ops-overview overview-clean">
+  <div className="overview-toolbar"><div><h2>At a glance</h2><p className="muted small">Scheduled automation, recent outcomes and known spend.</p></div><div className="control-range" aria-label="Overview time range">{([1,7] as const).map(d=><button key={d} aria-pressed={range===d} onClick={()=>setRange(d)}>{d===1?"24h":"7d"}</button>)}</div></div>
+  {!connected&&<p className="direct-notice">Connection unavailable or stale. Reconnect to see current activity.</p>}
+  {data?.limited&&<p className="direct-notice">Local history is limited. Counts reflect retained observations.</p>}
+  <div className="overview-metrics">
+   <article className="metric"><span className="eyebrow">Scheduled workflows</span><strong className="metric-value">{connected?scheduled??"—":"—"}</strong><button className="text-button" onClick={onManage}>View workflows →</button></article>
+   <article className="metric"><span className="eyebrow">Run outcomes</span><strong className="metric-value">{data&&connected?passed+failed:"—"}</strong><small>{data&&connected?`${passed} passed · ${failed} failed / canceled`:"History unavailable"}</small>{data&&connected&&other>0&&<small>{other} active or unknown</small>}</article>
+   <article className="metric"><span className="eyebrow">Estimated spend</span><strong className="metric-value">{money(connected?spend:null)}</strong><small>{connected&&spend!==null?`${costs.length} priced runs`:"Cost evidence unavailable"}</small>{data?.budget?.configured&&<small>Daily reservation limit · {money(data.budget.policy?.max_daily_reserved_usd??null)}</small>}</article>
+  </div>
+  <section className="panel"><div className="trace-title"><div><h2>Recent failures</h2><p className="muted small">Latest failed or canceled runs in the selected period.</p></div></div>
+   {!connected||!data?<p className="muted">Execution history unavailable.</p>:failures.length?<div className="overview-failures">{failures.map(e=>{const w=snapshot?.workflows.find(w=>w.id===e.workflow_id);return <button key={e.id} onClick={()=>onOpen(e.workflow_id,e.id)}><span><strong>{w?workflowLabel(w).name:e.workflow_id}</strong><small>#{e.id} · {new Date(e.started_ms!).toLocaleString()}</small></span><span className="control-outcome failed">{e.status}</span></button>})}</div>:<p className="muted">No failures observed in this period.</p>}
+  </section>
+  <section className="panel"><div className="trace-title"><div><h2>Alerts</h2><p className="muted small">Open items requiring review.</p></div></div>
+   {!connected?<p className="muted">Alert state unavailable.</p>:snapshot?.alerts.some(a=>a.alert.status!=="resolved")?<div className="overview-failures">{snapshot.alerts.filter(a=>a.alert.status!=="resolved").slice(0,5).map(a=><button key={a.id} onClick={()=>onOpen(a.workflow_id,a.id)}><span><strong>{a.alert.kind.replaceAll("_"," ")}</strong><small>{a.alert.message}</small></span><span>Review →</span></button>)}</div>:<p className="muted">No open alerts observed.</p>}
+  </section>
  </div>;
 }

@@ -9,7 +9,7 @@ import {monitoringApiOrigin} from "./origin.ts";
 import {DAILY_MODEL_SUITES,isModelKind,parseModelEvaluation,type ModelKind,type ModelEvaluation} from "./modelEvaluation.ts";
 
 export type DataKind="fixture"|"offline_evaluation"|"live";
-export type WorkflowKind="provider"|"safety"|"retrieval"|"safety-live"|ModelKind;
+export type WorkflowKind="provider"|"provider-daily"|"safety"|"retrieval"|"safety-live"|ModelKind;
 export interface Execution {workflow_fingerprint?:string|null;id:string;workflow_id:string;status:string;trigger:string;started_ms:number|null;stopped_ms:number|null;data_kind:DataKind|null;decision:string|null;output_available:boolean}
 export interface WorkflowVersion {fingerprint:string;first_seen_ms:number;last_seen_ms:number}
 export interface Workflow {fingerprint?:string|null;versions?:WorkflowVersion[];id:string;name:string;active:boolean;kind:WorkflowKind|null;managed:boolean;schedule:boolean;latest:Execution|null}
@@ -31,7 +31,7 @@ export type Output=Report|SafetyReport|RetrievalReport|LiveSafetyReport|ModelEva
 export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[];source:string;observed_ms:number;output_state:string;output:Output|null;evaluation_progress?:RetrievalReport|null;model_evaluation_progress?:ModelEvaluation|null;live_safety_progress?:LiveSafetyReport|null}
 export interface Inspection extends Omit<Execution,"data_kind"|"decision"|"output_available">{detail:Detail|null;alert:AlertEvidence|null}
 export type LivePlan={mode:"live";authorized:true;profiles:string[];openai_model:string;repetitions:number;max_output_tokens:number};
-export type LaunchPlan={mode:"safety"|"retrieval"}|LivePlan|{mode:ModelKind|"safety-live";authorized:true};
+export type LaunchPlan={mode:"deepseek-pilot"|"provider-daily";authorized:true}|{mode:"safety"|"retrieval"}|LivePlan|{mode:ModelKind|"safety-live";authorized:true};
 const idPattern=/^[A-Za-z0-9_-]{1,96}$/;
 const statusSet=new Set(["new","running","waiting","success","error","canceled","crashed","unknown"]);
 const triggerSet=new Set(["cli","error","integrated","internal","manual","retry","trigger","webhook","evaluation","chat","unknown"]);
@@ -71,14 +71,14 @@ function parseBrowserLease(v:unknown):BrowserLease|null{
  const o=obj(v),state=str(o.state),run_id=optional(o.run_id);require(Object.keys(o).length===2&&["unclaimed","claimed","unavailable"].includes(state),"Invalid browser lease");
  if(state==="claimed"){
   require(run_id!==null,"Missing browser lease identity");
-  const match=run_id!.match(/^n8n-(live-safety|eval-[a-z0-9-]+)-[0-9]{1,20}-[0-9]{13}$/);
-  require(!!match&&(match[1]==="live-safety"||isModelKind(match[1])),"Invalid browser lease identity");
+  const match=run_id!.match(/^n8n-(live-safety|daily-provider|eval-[a-z0-9-]+)-[0-9]{1,20}-[0-9]{13}$/);
+  require(!!match&&(["live-safety","daily-provider"].includes(match[1])||isModelKind(match[1])),"Invalid browser lease identity");
  }else require(run_id===null,"Unexpected browser lease identity");
  return {state:state as BrowserLease["state"],run_id};
 }
 export function parseSnapshot(v:unknown):Snapshot{
  const o=obj(v);const endpoint=str(o.endpoint);require(/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(endpoint),"Invalid loopback endpoint");
- const workflows=arr(o.workflows,500).map(v=>{const w=obj(v);const kind=optional(w.kind);require(kind===null||kind==="provider"||kind==="safety"||kind==="retrieval"||kind==="safety-live"||isModelKind(kind),"Invalid workflow type");
+ const workflows=arr(o.workflows,500).map(v=>{const w=obj(v);const kind=optional(w.kind);require(kind===null||kind==="provider"||kind==="provider-daily"||kind==="safety"||kind==="retrieval"||kind==="safety-live"||isModelKind(kind),"Invalid workflow type");
  const latest=w.latest===null?null:execution(w.latest);
  const versions=w.versions===undefined?[]:arr(w.versions,10000).map(v=>{
   const r=obj(v),digest=fingerprint(r.fingerprint),first=time(r.first_seen_ms),last=time(r.last_seen_ms);

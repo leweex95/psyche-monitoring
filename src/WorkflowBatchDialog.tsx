@@ -1,0 +1,70 @@
+import {useEffect,useRef,useState} from "react";
+import {type DirectClient,type LaunchPlan,type Snapshot,type Workflow,workflowLaunchAvailable} from "./direct";
+import {usesLlm,workflowLabel} from "./workflowCatalog";
+import type {ModelKind} from "./modelEvaluation";
+
+export const isBrowserWorkflow=(w:Workflow)=>w.kind==="safety-live"||w.kind==="provider-daily"||!!w.kind?.startsWith("eval-");
+export const browserAdmissionBlocked=(s:Snapshot|null)=>!!s&&(!!s.browser_lease&&s.browser_lease.state!=="unclaimed"||s.browser_session_lock==="present"||s.browser_session_lock==="unavailable");
+export function standardPlan(w:Workflow):LaunchPlan|null{
+ if(w.kind==="safety"||w.kind==="retrieval")return {mode:w.kind};
+ if(w.kind==="safety-live"||w.kind?.startsWith("eval-"))return {mode:w.kind as ModelKind|"safety-live",authorized:true};
+ return null;
+}
+const pause=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
+export function WorkflowBatchDialog({client,workflows,onClose,onFinished}:{client:DirectClient;workflows:Workflow[];onClose:()=>void;onFinished:()=>void}){
+ const [approved,setApproved]=useState(false),[running,setRunning]=useState(false),[done,setDone]=useState(false);
+ const [messages,setMessages]=useState<string[]>([]),[progress,setProgress]=useState("");
+ const stop=useRef(false),mounted=useRef(true);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;stop.current=true}},[]);
+ const llm=workflows.some(w=>usesLlm(w.kind));
+ const log=(s:string)=>{if(mounted.current)setMessages(m=>[...m,s])};
+ async function run(){
+  if(running||done||!approved)return;
+  stop.current=false;setRunning(true);
+  try{
+   for(const w of workflows){
+    if(stop.current){log("Stopped before the next dispatch.");break}
+    const label=workflowLabel(w).name,plan=standardPlan(w);
+    const before=await client.state();
+    if(!plan||!workflowLaunchAvailable(before,w,true,false)||isBrowserWorkflow(w)&&browserAdmissionBlocked(before))throw Error(label+" is no longer available.");
+    if(before.workflows.some(x=>x.managed&&x.latest&&["new","running","waiting"].includes(x.latest.status)))throw Error("Another workflow is active.");
+    const prior=new Set(before.launches.filter(l=>l.workflow_id===w.id).map(l=>l.created_ms));
+    setProgress("Submitting "+label);
+    await client.launch(w.id,plan);
+    log(label+" · submitted");
+    // Match the new dispatch to its exact n8n execution. Never retry an uncertain submission.
+    const deadline=Date.now()+2*60*60*1000;
+    let executionId:string|null=null,terminal=false;
+    while(mounted.current&&Date.now()<deadline){
+     await pause(5000);
+     const state=await client.state();
+     const launches=state.launches.filter(l=>l.workflow_id===w.id&&!prior.has(l.created_ms));
+     if(launches.length>1)throw Error("Multiple dispatches observed for "+label+". Review executions.");
+     executionId=launches[0]?.execution_id??null;
+     if(launches[0]?.status==="uncertain")throw Error("Dispatch uncertain for "+label+". Review executions.");
+     if(executionId){
+      const run=(await client.history(w.id)).find(e=>e.id===executionId);
+      if(run&&["success","error","crashed","canceled"].includes(run.status)){
+       log(label+" · "+run.status+" · #"+executionId);
+       if(run.status!=="success")throw Error("A run failed or was canceled. Remaining workflows were not started.");
+       terminal=true;break;
+      }
+     }
+     setProgress("Waiting for "+label+(executionId?" · #"+executionId:""));
+    }
+    if(!terminal)throw Error("Completion was not confirmed. Review executions before starting another batch.");
+   }
+  }catch(e){log(e instanceof Error?e.message:"Batch stopped. Review executions.")}
+  finally{if(mounted.current){setRunning(false);setDone(true);setProgress("");onFinished()}}
+ }
+ return <div className="dialog-overlay"><section className="direct-dialog" role="dialog" aria-modal="true" aria-label="Run selected workflows">
+  <div className="trace-title"><div><span className="eyebrow">Batch execution</span><h2>Run {workflows.length} workflows</h2></div>{!running&&<button className="secondary" onClick={onClose}>Close</button>}</div>
+  <div className="dialog-content"><p>Workflows run one at a time. The batch stops if a run fails or its completion cannot be confirmed.</p>
+   <ul className="batch-list">{workflows.map(w=><li key={w.id}>{workflowLabel(w).name}{usesLlm(w.kind)&&<small>TextGenHub ChatGPT</small>}</li>)}</ul>
+   {llm&&!done&&<label className="approval"><input type="checkbox" checked={approved} disabled={running} onChange={e=>setApproved(e.target.checked)}/>Authorize the TextGenHub evaluations in this batch.</label>}
+   {!llm&&!done&&<label className="approval"><input type="checkbox" checked={approved} disabled={running} onChange={e=>setApproved(e.target.checked)}/>Confirm these workflow runs.</label>}
+   <div role="status">{progress}{messages.map((m,i)=><p key={i} className="muted small">{m}</p>)}</div>
+  </div>
+  <div className="dialog-actions">{running?<button className="secondary" onClick={()=>{stop.current=true;setProgress("Stopping after the current run…")}}>Stop after current run</button>:done?<button className="primary" onClick={onClose}>Done</button>:<button className="primary" disabled={!approved} onClick={()=>void run()}>Start batch</button>}</div>
+ </section></div>;
+}

@@ -1,0 +1,45 @@
+name: Deploy workflow development preview
+on:
+  push:
+    branches: [feature/workflow-control-dev]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}dev/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: development
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          path: production
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund && npm test && npm run build
+        working-directory: production
+      - run: npm ci --no-audit --no-fund && npm test && npm run build
+        working-directory: development
+      - run: npx playwright install --with-deps chromium && npm run test:browser
+        working-directory: development
+      - run: npm run build -- --base=/psyche-monitoring/dev/
+        working-directory: development
+      - name: Assemble production and development paths
+        run: cp -a development/dist production/dist/dev
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: production/dist
+      - name: Deploy preview
+        id: deployment
+        uses: actions/deploy-pages@v4
