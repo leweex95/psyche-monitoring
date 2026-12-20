@@ -134,7 +134,7 @@ export function parseEvaluationCatalog(v:unknown):EvaluationSuite[]{
 export class DirectClient{
  token="";
  private endpoint=monitoringApiOrigin(window.location.origin)??"";
- private pageRequest(){return this.endpoint?{referrer:"https://leweex95.github.io/psyche-monitoring/",referrerPolicy:"unsafe-url" as ReferrerPolicy}:{referrerPolicy:"no-referrer" as ReferrerPolicy}}
+ private pageRequest(){const path=window.location.pathname.startsWith("/psyche-monitoring/dev/")?"/psyche-monitoring/dev/":"/psyche-monitoring/";return this.endpoint?{referrer:"https://leweex95.github.io"+path,referrerPolicy:"unsafe-url" as ReferrerPolicy}:{referrerPolicy:"no-referrer" as ReferrerPolicy}}
  async session(){
   const response=await fetch(this.endpoint+"/api/session",{...this.pageRequest(),cache:"no-store",credentials:this.endpoint?"omit":"same-origin",mode:this.endpoint?"cors":"same-origin",redirect:"error",signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw Error("Local monitoring server unavailable");

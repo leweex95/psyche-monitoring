@@ -4,17 +4,13 @@ on:
     branches: [feature/workflow-control-dev]
 permissions:
   contents: read
-  pages: write
-  id-token: write
+  pages: read
 concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
-  preview:
+  build:
     runs-on: ubuntu-24.04
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}dev/
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +36,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: production/dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}dev/
+    steps:
       - name: Deploy preview
         id: deployment
         uses: actions/deploy-pages@v4

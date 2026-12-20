@@ -1,0 +1,22 @@
+import {test,expect} from "@playwright/test";
+
+test("daily provider evidence is charted and links only matched executions",async({page})=>{
+ const now=Date.now();
+ await page.route("http://127.0.0.1:8765/**",async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path==="/api/session")return route.fulfill({json:{token:"synthetic-session-token-12345678901234567890"}});
+  if(path==="/api/direct/state")return route.fulfill({json:{connected:true,endpoint:"http://127.0.0.1:5678",last_sync_ms:now,error:null,limited:false,live_enabled:true,alerts:[],launches:[],workflows:[{id:"daily",name:"Daily provider",active:true,kind:"provider-daily",managed:true,schedule:true,latest:null}]}});
+  if(path==="/api/direct/operations")return route.fulfill({json:{schema_version:1,connected:true,last_sync_ms:now,discovery_limited:false,history_limit:1000,history_at_capacity:false,executions:[]}});
+  if(path==="/api/direct/finops")return route.fulfill({json:{schema_version:1,currency:"USD",connected:true,last_sync_ms:now,limited:false,runs:[]}});
+  if(path==="/api/direct/provider-daily")return route.fulfill({json:{schema_version:1,days:[{day:"2026-01-02",execution_id:"42",workflow_id:"daily",providers:[{provider:"deepseek",status:"passed",latency_ms:230},{provider:"textgenhub.chatgpt",status:"passed",latency_ms:900}]}]}});
+  if(path.startsWith("/api/"))return route.fulfill({status:404});
+  return route.fulfill({response:await route.fetch({url:"http://127.0.0.1:4173"+path})});
+ });
+ await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
+ await page.getByRole("button",{name:"Workflows",exact:true}).click();
+ const chart=page.getByRole("region",{name:"Provider latency chart"});
+ await expect(chart.getByRole("heading",{name:"Daily provider reliability"})).toBeVisible();
+ await expect(chart.getByRole("link",{name:"#42 ↗"})).toHaveAttribute("href","http://127.0.0.1:5678/workflow/daily/executions/42");
+ await chart.getByRole("button",{name:"DeepSeek"}).click();
+ await expect(chart.getByRole("button",{name:"DeepSeek"})).toHaveAttribute("aria-pressed","false");
+});
