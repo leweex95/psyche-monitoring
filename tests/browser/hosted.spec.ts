@@ -39,7 +39,8 @@ test("published Pages UI connects to the owner's loopback monitoring service",as
  await page.getByLabel("Existing n8n API key").fill("SYNTHETIC_EXISTING_KEY");
  await page.getByRole("button",{name:"Connect to n8n"}).click();
  await expect(page.getByText("Connected",{exact:true}).first()).toBeVisible();
- await expect(page.getByText("Synthetic managed workflow").first()).toBeVisible();
+ await page.getByRole("button",{name:"Workflows",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Safety fallback"})).toBeVisible();
  expect(calls.filter(c=>c.url.startsWith("/api/")).every(c=>c.origin===pagesOrigin)).toBe(true);
  expect(calls.filter(c=>c.url.startsWith("/api/")).every(c=>c.referer===pagesOrigin+"/psyche-monitoring/")).toBe(true);
  expect(calls.some(c=>c.origin===pagesOrigin&&c.body.includes("SYNTHETIC_EXISTING_KEY"))).toBe(true);

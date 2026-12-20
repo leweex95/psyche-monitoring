@@ -4,6 +4,25 @@ Owner-facing LLMOps and FinOps console for Psyche. GitHub Pages serves the dashb
 
 ## Local development
 
+The `feature/workflow-control-dev` branch builds a Pages preview at
+`https://leweex95.github.io/psyche-monitoring/dev/`. Its deployment requires the
+`github-pages` environment to allow that branch. The build preserves the master
+site at the root and publishes the feature build under `dev/`. A later production
+deployment can replace the preview, which can be restored by rerunning the dev
+workflow. The private monitor must be running on the same Windows computer and
+must include the matching dev-origin allowlist update. Browser local-network
+permission may be required.
+
+Daily provider checks are installed locally from Connection & settings after the
+matching Psyche monitor is updated. The n8n host requires live, TextGenHub,
+unattended TextGenHub and daily-probe opt-ins. The DeepSeek request also requires
+the existing monetary admission policy and pricing. The daily probe permits one
+short request per provider per UTC day. Missing measurements remain unavailable.
+
+For a private development review using the running local monitor, run `npm run dev:local` on the Windows host. This builds the current branch and opens an isolated Chrome window that serves the development assets in that window only. API requests go directly to the existing `127.0.0.1:8765` service. Close the window to end the preview. The normal dashboard and its deployed assets remain unchanged.
+
+Run `npm run verify:local` for a read-only browser check of the displayed inventory, filters and inspector against the local service. These commands require Chrome and the running monitor. They do not launch any workflows automatically. Console dispatch remains subject to the existing authorization and browser admission checks.
+
 Node 22.12+; run `npm install`, `npm test`, `npm run build`. Browser tests: `npx playwright install chromium`, then `npm run test:browser`. Authored synthetic fixture data is restricted to tests; browser CI does not establish real provider or local-machine acceptance.
 
 ## Owner dashboard
