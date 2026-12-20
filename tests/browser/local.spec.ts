@@ -49,7 +49,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  });
  await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
  await expect(page.getByRole("heading",{name:"Connect your existing n8n instance"})).toBeVisible();
- await expect(page.getByRole("link",{name:"Open n8n ↗"})).toHaveAttribute("href","http://127.0.0.1:5678");
+ await expect(page.getByRole("link",{name:"Open n8n ↗"})).toHaveAttribute("href","http://localhost:5678");
  await expect(page.getByText("Connection unavailable or stale.",{exact:false})).toBeVisible();
  await page.getByRole("button",{name:"Executions",exact:true}).click();
  await expect(page.getByText("Connect to n8n above to load this scheduled audit.")).toBeVisible();
@@ -58,12 +58,12 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByRole("button",{name:"Workflows",exact:true}).click();
  await expect(page.getByRole("button",{name:/Provider benchmark/})).toBeVisible();
  await expect(page.getByRole("button",{name:/Independent workflow/})).toBeVisible();
- await page.context().route("http://127.0.0.1:5678/**",route=>route.fulfill({contentType:"text/html",body:"Synthetic n8n editor"}));
+ await page.context().route("http://localhost:5678/**",route=>route.fulfill({contentType:"text/html",body:"Synthetic n8n editor"}));
  const popupPromise=page.context().waitForEvent("page");
  await page.getByRole("button",{name:"Independent workflow",exact:true}).click();
  await page.getByRole("dialog",{name:/Workflow inspector/}).getByRole("link",{name:"Open in n8n ↗"}).click();
  const popup=await popupPromise;
- await expect(popup).toHaveURL("http://127.0.0.1:5678/workflow/other-id");
+ await expect(popup).toHaveURL("http://localhost:5678/workflow/other-id");
  await popup.close();
  await page.getByRole("dialog",{name:/Workflow inspector/}).getByRole("button",{name:"Close"}).click();
  await page.getByRole("button",{name:/Provider benchmark/}).click();
