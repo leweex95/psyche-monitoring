@@ -16,7 +16,7 @@ test("daily provider evidence is charted and links only matched executions",asyn
  await page.getByRole("button",{name:"Workflows",exact:true}).click();
  const chart=page.getByRole("region",{name:"Provider latency chart"});
  await expect(chart.getByRole("heading",{name:"Daily provider reliability"})).toBeVisible();
- await expect(chart.getByRole("link",{name:"#42 ↗"})).toHaveAttribute("href","http://127.0.0.1:5678/workflow/daily/executions/42");
+ await expect(chart.getByRole("link",{name:"#42 ↗"})).toHaveAttribute("href","http://localhost:5678/workflow/daily/executions/42");
  await chart.getByRole("button",{name:"DeepSeek"}).click();
  await expect(chart.getByRole("button",{name:"DeepSeek"})).toHaveAttribute("aria-pressed","false");
 });
