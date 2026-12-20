@@ -1,3 +1,4 @@
+import {n8nEditorOrigin} from "./origin";
 import {lazy,Suspense,useEffect,useMemo,useState} from "react";
 import type {DirectClient,Execution,Snapshot} from "./direct";
 import type {FinOpsHistory} from "./finops";
@@ -43,7 +44,7 @@ export function WorkflowControlPanel({client,snapshot,connected,onHistory,onRun,
  function toggle(id:string){setChecked(old=>{const next=new Set(old);if(next.has(id))next.delete(id);else next.add(id);return next})}
  function toggleAll(ids:string[]){setChecked(old=>{const next=new Set(old),remove=ids.every(id=>old.has(id));for(const id of ids)if(remove)next.delete(id);else next.add(id);return next})}
  const selectedIds=rows.filter(r=>checked.has(r.id)).map(r=>r.id);
- const endpoint=snapshot?.endpoint??"http://127.0.0.1:5678";
+ const endpoint=n8nEditorOrigin(snapshot?.endpoint??"http://127.0.0.1:5678");
  return <section className="workflow-control">
   {!!issues.length&&connected&&<p className="muted small" role="status">{issues.join(" · ")}</p>}
   <div className="panel control-panel">
