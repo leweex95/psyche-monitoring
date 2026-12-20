@@ -1,3 +1,4 @@
+import {n8nEditorOrigin} from "./origin";
 import {useEffect,useRef,useState} from "react";
 import {DirectClient,workflowLaunchAvailable,type Snapshot,type Workflow,type Execution,type Inspection,type Output,type DataKind,type LaunchPlan,type WorkflowKind} from "./direct";
 import {eligibleRate,compatible,compareRunCost,type Report} from "./report";
@@ -169,7 +170,7 @@ export function DirectConsole(){
   return runReason(wid)??(["provider","provider-daily"].includes(snapshot?.workflows.find(w=>w.id===wid)?.kind??"")?"Provider checks require separate approval":null);
  }
  const endpoint=snapshot?.endpoint??"http://127.0.0.1:5678";
- const editorEndpoint=endpoint;
+ const editorEndpoint=n8nEditorOrigin(endpoint);
  const editor=(w:Workflow,e?:string)=>editorEndpoint+"/workflow/"+encodeURIComponent(w.id)+(e?"/executions/"+encodeURIComponent(e):"");
  function selectExecution(eid:string){revision.current++;setSelectedExecution(eid);setInspection(null);setBaseline(null);setBaselineId("");setTimeout(()=>void checkRef.current(),0)}
  async function compare(eid:string){setBaselineId(eid);setBaseline(null);if(!eid)return;try{
