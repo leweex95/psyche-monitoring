@@ -28,7 +28,7 @@ jobs:
         working-directory: development
       - run: npx playwright install --with-deps chromium && npm run test:browser
         working-directory: development
-      - run: npm run build -- --base=/psyche-monitoring/dev/
+      - run: npx vite build --base=/psyche-monitoring/dev/ && grep -q '/psyche-monitoring/dev/assets/' dist/index.html
         working-directory: development
       - name: Assemble production and development paths
         run: cp -a development/dist production/dist/dev
