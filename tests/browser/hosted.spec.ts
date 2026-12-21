@@ -39,6 +39,9 @@ test("published Pages UI connects to the owner's loopback monitoring service",as
  await page.getByLabel("Existing n8n API key").fill("SYNTHETIC_EXISTING_KEY");
  await page.getByRole("button",{name:"Connect to n8n"}).click();
  await expect(page.getByText("Connected",{exact:true}).first()).toBeVisible();
+ await page.getByRole("button",{name:"AI Model Benchmark",exact:true}).click();
+ await expect(page.getByRole("link",{name:"View workflow JSON ↗"})).toHaveAttribute("href",/psyche\/blob\/main\/portfolio\/ai-model-benchmark\/ai-model-benchmark.json$/);
+ await expect(page.getByText(/Live ChatGPT and Gemini qualification/)).toBeVisible();
  await page.getByRole("button",{name:"Workflows",exact:true}).click();
  await expect(page.getByRole("button",{name:"Safety fallback"})).toBeVisible();
  expect(calls.filter(c=>c.url.startsWith("/api/")).every(c=>c.origin===pagesOrigin)).toBe(true);

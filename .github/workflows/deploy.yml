@@ -21,6 +21,8 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - name: Exclude synthetic workflow from production assets
+        run: rm -rf dist/ai-model-benchmark
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

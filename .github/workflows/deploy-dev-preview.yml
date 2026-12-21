@@ -22,6 +22,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install isolated n8n for benchmark verification
+        run: npm install --prefix "$RUNNER_TEMP/benchmark-n8n" --no-audit --no-fund n8n@2.8.4
+      - name: Execute the synthetic benchmark in n8n
+        working-directory: development
+        run: |
+          python3 scripts/verify-benchmark-demo.py --n8n-cli "$RUNNER_TEMP/benchmark-n8n/node_modules/n8n/bin/n8n" --evidence "$RUNNER_TEMP/benchmark-evidence.json"
+          python3 scripts/publish-benchmark-evidence.py "$RUNNER_TEMP/benchmark-evidence.json"
       - run: npm install --no-audit --no-fund && npm test && npm run build
         working-directory: production
       - run: npm install --no-audit --no-fund && npm test && npm run build
@@ -33,6 +40,8 @@ jobs:
       - name: Assemble production and development paths
         run: cp -a development/dist production/dist/dev
       - uses: actions/configure-pages@v5
+      - name: Exclude synthetic workflow from production assets
+        run: rm -rf production/dist/ai-model-benchmark
       - uses: actions/upload-pages-artifact@v3
         with:
           path: production/dist
