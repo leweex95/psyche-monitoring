@@ -74,10 +74,12 @@ function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClos
  }
  if(workflow.kind==="provider-daily")return <div className="dialog-overlay"><section className="direct-dialog" role="dialog" aria-modal="true" aria-label="Run workflow">
   <div className="trace-title"><h2>Provider reliability</h2><button className="secondary" onClick={onClose}>Close</button></div>
-  <p>Checks one short response from each provider. Only one check per UTC day is allowed.</p>
+  <VerificationScopeSelect scope={scope} disabled={busy} onChange={next=>{setScope(next);setApproved(false)}}/>
+  <p>{scope==="reduced"?"Checks one provider, alternating by UTC day.":"Checks one short response from each provider."} Only one run per UTC day is allowed.</p>
+  {workflow.scope_supported!==true&&<p role="alert" className="direct-notice">This workflow needs the bounded verification graph upgrade.</p>}
   {(!liveEnabled||browserBlocked)&&<p className="direct-notice">{!liveEnabled?"Live provider execution is disabled on this host.":"TextGenHub is currently unavailable. Review the local session."}</p>}
-  <label className="approval"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>Authorize one check per provider.</label>
-  <div className="dialog-actions"><button className="primary" disabled={!approved||busy||!liveEnabled||browserBlocked||!dispatchAvailable} onClick={()=>onRun({mode:"provider-daily",authorized:true})}>Run checks</button></div>
+  <label className="approval"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>Authorize {scope==="reduced"?"one provider check":"one check per provider"}.</label>
+  <div className="dialog-actions"><button className="primary" disabled={!approved||busy||!liveEnabled||browserBlocked||!dispatchAvailable||workflow.scope_supported!==true} onClick={()=>onRun({mode:"provider-daily",authorized:true,scope})}>Run checks</button></div>
  </section></div>;
  const unsupported=browser&&provider==="deepseek";
  const scopeRequired=workflow.kind==="safety"||workflow.kind==="retrieval"||browser;
