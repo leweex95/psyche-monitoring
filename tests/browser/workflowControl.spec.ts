@@ -23,7 +23,7 @@ test("workflow control triage, sorting and inspectors use local evidence",async(
   await route.fulfill({response:await route.fetch({url:"http://127.0.0.1:4173"+path})});
  });
  await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
- await page.getByRole("button",{name:"Workflows",exact:true}).click();
+ await page.getByRole("navigation",{name:"Product navigation"}).getByRole("button",{name:"Operations",exact:true}).click();
  const table=page.getByRole("table",{name:"Workflow control table"});
  await expect(table).toBeVisible();
  await expect(page.getByText("SELECTED WORKFLOW",{exact:true})).toHaveCount(0);
@@ -69,7 +69,7 @@ test("workflow control triage, sorting and inspectors use local evidence",async(
  await table.getByRole("button",{name:"Safety fallback"}).click();
  await drawer.getByRole("button",{name:"Execution history"}).click();
  await expect(page.getByRole("heading",{name:"Execution history",exact:true})).toBeVisible();
- await page.getByRole("button",{name:"Back to workflows"}).click();
+ await page.getByRole("button",{name:"Back to operations"}).click();
  await expect(table).toBeVisible();
  await expect(page.getByRole("heading",{name:"Execution history",exact:true})).toHaveCount(0);
 });

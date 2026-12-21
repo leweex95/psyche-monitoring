@@ -40,7 +40,7 @@ await context.route("**/*", async route => {
 const page = await context.newPage();
 try {
   await page.goto(origin + base);
-  await page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await page.getByRole("button", { name: "Operations", exact: true }).click();
   await page.getByRole("table", { name: "Workflow control table" }).waitFor({ timeout: 30000 });
   if (screenshot) {
     process.stdout.write((await page.screenshot()).toString("base64"));
