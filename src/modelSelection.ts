@@ -1,0 +1,11 @@
+export const CHATGPT_EFFORTS=["Auto","Low","Medium","High","Extra High"] as const;
+export type ChatGPTEffort=typeof CHATGPT_EFFORTS[number];
+export interface ModelSelection {model:string;effort:ChatGPTEffort}
+export const DEFAULT_CHATGPT_SELECTION:ModelSelection={model:"GPT-6 Luna",effort:"Medium"};
+export const validChatGPTModel=(model:unknown):model is string=>typeof model==="string"&&/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}$/.test(model)&&model===model.trim();
+export function parseModelSelection(v:unknown):ModelSelection{
+ if(!v||typeof v!=="object"||Array.isArray(v))throw Error("Invalid model selection");
+ const o=v as Record<string,unknown>;
+ if(Object.keys(o).length!==2||!validChatGPTModel(o.model)||!CHATGPT_EFFORTS.includes(o.effort as ChatGPTEffort))throw Error("Invalid model selection");
+ return {model:o.model,effort:o.effort as ChatGPTEffort};
+}
