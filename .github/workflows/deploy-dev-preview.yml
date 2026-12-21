@@ -40,6 +40,8 @@ jobs:
       - name: Assemble production and development paths
         run: cp -a development/dist production/dist/dev
       - uses: actions/configure-pages@v5
+      - name: Exclude synthetic workflow from production assets
+        run: rm -rf production/dist/ai-model-benchmark
       - uses: actions/upload-pages-artifact@v3
         with:
           path: production/dist
