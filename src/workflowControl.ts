@@ -10,7 +10,7 @@ export interface ControlRun {
  outputAvailable:boolean; error:string|null; costUsd:number|null; source:"telemetry"|"estimated"|"unavailable";
 }
 export interface WorkflowControlRow {
- id:string; definitionHash:string|null; name:string; published:boolean; readOnly:boolean; suite:Suite;
+ id:string; kind:Workflow["kind"]; definitionHash:string|null; name:string; published:boolean; readOnly:boolean; suite:Suite;
  displayName:string; purpose:string; category:Category;
  schedule:{enabled:boolean;expr?:string;nextRunAt?:number;lastRunAt?:number;triggerKind:TriggerKind};
  health:{latest:Outcome;recent:ControlRun[];successCount:number;failedCount:number};
@@ -72,7 +72,7 @@ export function buildWorkflowControlRows(workflows:Workflow[],executions:Executi
   const previous=runs[1]?.costUsd??null,last=runs[0]?.costUsd??null;
   const windowUsd=priced.length?priced.reduce((n,r)=>n+r.estimated_cost_usd!,0):null;
   const label=workflowLabel(w);
-  return {id:w.id,definitionHash:w.fingerprint??null,name:w.name,displayName:label.name,purpose:label.purpose,category:label.category,published:w.active,readOnly:!w.managed,suite:suiteFor(w),
+  return {id:w.id,kind:w.kind,definitionHash:w.fingerprint??null,name:w.name,displayName:label.name,purpose:label.purpose,category:label.category,published:w.active,readOnly:!w.managed,suite:suiteFor(w),
    schedule:{enabled:w.active&&w.schedule,triggerKind:triggerFor(w),...(runs[0]?.startedAt!=null?{lastRunAt:runs[0].startedAt}:{})},
    health:{latest:runs[0]?.outcome??"no_data",recent,successCount:recent.filter(r=>r.outcome==="success").length,failedCount:recent.filter(r=>r.outcome==="failed").length},
    cost:{lastRunUsd:last,windowUsd,source:windowUsd!==null||last!==null?"estimated":"unavailable",deltaUsd:last!==null&&previous!==null?last-previous:null},

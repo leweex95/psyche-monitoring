@@ -163,9 +163,9 @@ export function DirectConsole(){
   if(!w.kind)return "No supported launch";
   if(busy||busyWorkflow||pending)return "Another run is pending";
   if(browserKind(w.kind)&&blockedBrowser(snapshot)){
-   if(snapshot?.browser_lease?.state==="claimed")return "TextGenHub session in use";
-   if(snapshot?.browser_session_lock==="present")return "TextGenHub session locked";
-   return "TextGenHub session state unavailable";
+   if(snapshot?.browser_lease?.state==="claimed")return "Retained browser claim needs review";
+   if(snapshot?.browser_session_lock==="present")return "All browser sessions busy";
+   return "Browser availability unknown";
   }
   return null;
  }
