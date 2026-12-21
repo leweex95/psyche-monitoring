@@ -1,3 +1,5 @@
+import {VerificationScopeSelect} from "./VerificationScopeSelect";
+import type {VerificationScope} from "./direct";
 import {ProductOverview,EvaluationResults,sections,type Section} from "./MonitoringScreens";
 import {BenchmarkPortfolio} from "./BenchmarkPortfolio";
 import {n8nEditorOrigin} from "./origin";
@@ -59,13 +61,14 @@ const blockedBrowser=(snapshot:Snapshot|null)=>!!snapshot&&(!!snapshot.browser_l
 const isModelEvaluation=(o:Output):o is ModelEvaluation=>"workflow_id" in o&&o.workflow_id==="model-evaluation";
 function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClose,onRun,busy,client}:{workflow:Workflow;liveEnabled:boolean;browserBlocked:boolean;dispatchAvailable:boolean;onClose:()=>void;onRun:(p:LaunchPlan)=>void;busy:boolean;client:DirectClient}){
  const [approved,setApproved]=useState(false);
+ const [scope,setScope]=useState<VerificationScope>("reduced");
  const [provider,setProvider]=useState<"textgenhub"|"deepseek">(workflow.kind==="provider"?"deepseek":"textgenhub");
  const [quote,setQuote]=useState<Quote|null>(null),[quoteError,setQuoteError]=useState(""),[quoting,setQuoting]=useState(false);
  const browser=browserKind(workflow.kind),pilot=workflow.kind==="provider";
  const modelKind=isModelKind(workflow.kind)?workflow.kind:null;
  async function checkQuote(){
   setQuoting(true);setQuote(null);setApproved(false);setQuoteError("");
-  try{setQuote(parseQuote(await client.request("budget-quote",{mode:"deepseek-pilot"})))}
+  try{setQuote(parseQuote(await client.request("budget-quote",{mode:scope==="reduced"?"deepseek-pilot":"deepseek-full"})))}
   catch(e){setQuoteError(e instanceof Error?e.message:"Reservation unavailable")}
   finally{setQuoting(false)}
  }
@@ -81,6 +84,7 @@ function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClos
  return <div className="dialog-overlay" role="presentation"><section className="direct-dialog" role="dialog" aria-modal="true" aria-label="Run workflow">
   <div className="trace-title"><div><span className="eyebrow">Run configuration</span><h2>{workflowLabel(workflow).name}</h2></div><button className="secondary" disabled={busy} onClick={onClose}>Close</button></div>
   <div className="dialog-content">
+   <VerificationScopeSelect scope={scope} disabled={busy} onChange={next=>{setScope(next);setApproved(false);setQuote(null);setQuoteError("")}}/>
    {!dispatchAvailable&&<p role="alert" className="direct-notice">Workflow dispatch unavailable. Reconnect or wait for current workflow state.</p>}
    {browserBlocked&&<p role="alert" className="direct-notice">TextGenHub browser admission is blocked. Review the local session before running.</p>}
    {(browser||pilot)&&<fieldset><legend>LLM input</legend>
@@ -89,17 +93,17 @@ function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClos
      <label className="provider-option"><input type="radio" name="llm-input" checked={provider==="deepseek"} onChange={()=>{setProvider("deepseek");setApproved(false)}}/><span><strong>DeepSeek API</strong><small>{pilot?"One diagnostic call, up to 64 output tokens":"Evaluation adapter not yet verified"}</small></span></label>
     </div>
    </fieldset>}
-   {unsupported?<p className="direct-notice">DeepSeek evaluation is unavailable for this workflow. The endpoint diagnostic cannot run this suite.</p>:browser?<><p className="direct-notice">{workflow.kind==="safety-live"?"Runs 18 frozen safety cases.":modelKind==="eval-memory-review-4vr"?"Reviews 12 blind batches of frozen historical synthetic results.":"Runs the frozen evaluation cases for this suite."} Browser usage and billing may be unavailable. No paid fallback.</p>
+   {unsupported?<p className="direct-notice">DeepSeek evaluation is unavailable for this workflow. The endpoint diagnostic cannot run this suite.</p>:browser?<><p className="direct-notice">{scope==="reduced"?"Runs one frozen case with at most eight browser calls for model evaluations.":workflow.kind==="safety-live"?"Runs 18 frozen safety cases.":modelKind==="eval-memory-review-4vr"?"Reviews 12 blind batches of frozen historical synthetic results.":"Runs the frozen evaluation cases for this suite."} Browser usage and billing may be unavailable. No paid fallback.</p>
     <label className="approval"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>I authorize this TextGenHub evaluation.</label></>
    :pilot?<><p className="direct-notice">This tests the DeepSeek endpoint using the provider reliability workflow. It does not validate the other evaluation suites.</p>
     {!liveEnabled&&<p className="direct-notice">Paid execution is disabled by the local host.</p>}
     <button className="secondary" disabled={!liveEnabled||!dispatchAvailable||quoting} onClick={()=>void checkQuote()}>{quoting?"Checking…":"Check monetary reservation"}</button>
     {quoteError&&<p role="alert" className="direct-notice">{quoteError}</p>}
     {quote&&<p className="direct-notice">{quote.allowed?"Conservative reservation · "+money(quote.reservation_usd):quoteReason(quote.reason)}</p>}
-    <label className="approval"><input type="checkbox" disabled={!quote?.allowed||quoting} checked={approved} onChange={e=>setApproved(e.target.checked)}/>I authorize one paid DeepSeek diagnostic call.</label></>
+    <label className="approval"><input type="checkbox" disabled={!quote?.allowed||quoting} checked={approved} onChange={e=>setApproved(e.target.checked)}/>{scope==="reduced"?"I authorize one paid DeepSeek diagnostic call.":"I authorize the three paid DeepSeek benchmark probes."}</label></>
    :<p className="direct-notice">{workflow.kind==="safety"?"Checks the safety fallback with predefined examples. This workflow does not use a language model.":"Checks local memory retrieval with predefined examples. This workflow does not use a language model."}</p>}
   </div>
-  <div className="dialog-actions"><button className="primary" disabled={!canRun} onClick={()=>onRun(pilot?{mode:"deepseek-pilot",authorized:true}:workflow.kind==="safety"?{mode:"safety"}:workflow.kind==="retrieval"?{mode:"retrieval"}:{mode:workflow.kind as import("./modelEvaluation").ModelKind|"safety-live",authorized:true})}>{busy?"Submitting…":pilot?"Run diagnostic":"Trigger workflow"}</button></div>
+  <div className="dialog-actions"><button className="primary" disabled={!canRun} onClick={()=>onRun(pilot?{mode:scope==="reduced"?"deepseek-pilot":"deepseek-full",authorized:true}:workflow.kind==="safety"?{mode:"safety",scope}:workflow.kind==="retrieval"?{mode:"retrieval",scope}:{mode:workflow.kind as import("./modelEvaluation").ModelKind|"safety-live",authorized:true,scope})}>{busy?"Submitting…":pilot?(scope==="reduced"?"Run diagnostic":"Run benchmark"):"Trigger workflow"}</button></div>
  </section></div>;
 }
 export function DirectConsole(){
@@ -209,6 +213,7 @@ export function DirectConsole(){
  <div className="ops-pagination"><span className="muted small">{matching.length} matching of {history.length} retained executions · Page {pagination.current+1} of {pagination.pages}</span><div className="actions"><button className="secondary" disabled={pagination.current===0} onClick={()=>setPage(pagination.current-1)}>Previous</button><button className="secondary" disabled={pagination.current+1>=pagination.pages} onClick={()=>setPage(pagination.current+1)}>Next</button></div></div></section>
  {selectedRow&&<section className="panel direct-execution"><div className="trace-title"><div><span className="eyebrow">{selectedExecution?"HISTORICAL EXECUTION":"LATEST EXECUTION"}</span><h2>Execution #{selectedRow.id}</h2></div><div className="actions"><Badge status={selectedRow.status}/><Provenance kind={dataKind}/><a className="text-button small" href={editor(workflow,selectedRow.id)} target="_blank" rel="noreferrer">Open actual execution ↗</a>{selectedExecution&&<button className="secondary" onClick={()=>selectExecution("")}>Follow latest</button>}</div></div><div className="direct-execution-facts"><div><span className="eyebrow">TRIGGERED</span><strong>{fmt(selectedRow.started_ms)}</strong></div><div><span className="eyebrow">TRIGGER SOURCE</span><strong>{pretty(selectedRow.trigger)}</strong></div><div><span className="eyebrow">FINISHED</span><strong>{fmt(selectedRow.stopped_ms)}</strong></div><div><span className="eyebrow">OUTPUT</span><strong>{output?pretty(output.decision):"Not available"}</strong></div></div>{current?.alert&&<p className="message error">{current.alert.message}</p>}</section>}
  {current&&<TraceView key={current.id} inspection={current} stale={!connected}/>}
+ {output&&"verification_scope" in output&&<p className="direct-notice">Validation set · {output.verification_scope==="reduced"?"Reduced verification (sample only)":"Full validation"}</p>}
  {output?isSafety(output)?<SafetyOutput key={output.run_id} report={output}/>:isRetrieval(output)?<RetrievalOutput key={output.run_id} report={output} checkpoint={false} client={client} history={history.filter(e=>!!selectedRow?.workflow_fingerprint&&e.workflow_fingerprint===selectedRow.workflow_fingerprint)} executionId={current!.id}/>:isLiveSafety(output)?<LiveSafetyOutput key={output.run_id} report={output} checkpoint={false}/>:isModelEvaluation(output)?<ModelEvaluationOutput key={output.run_id} report={output} checkpoint={false} client={client} history={history.filter(e=>!!selectedRow?.workflow_fingerprint&&e.workflow_fingerprint===selectedRow.workflow_fingerprint)} executionId={current!.id}/>:<><section className="panel direct-compare"><label className="direct-label">Compare with historical output<select aria-label="Compare with historical output" value={baselineId} onChange={e=>void compare(e.target.value)}><option value="">Select baseline</option>{history.filter(e=>e.id!==current?.id&&e.output_available&&e.data_kind===dataKind&&!!selectedRow?.workflow_fingerprint&&e.workflow_fingerprint===selectedRow.workflow_fingerprint).map(e=><option key={e.id} value={e.id}>#{e.id} · {fmt(e.started_ms)}</option>)}</select></label><small className="muted">Only matching definitions and compatible mode, workload and runner contracts are compared. Unknown versions are excluded.</small></section><><ProviderOutput report={output} baseline={baseline}/><RunCost ledger={output.finops??null} baselineSelected={!!baselineId} comparison={baseline?compareRunCost(output,baseline):null}/></></>:progress?<RetrievalOutput key={progress.run_id} report={progress} checkpoint={true} client={client} history={history.filter(e=>!!selectedRow?.workflow_fingerprint&&e.workflow_fingerprint===selectedRow.workflow_fingerprint)} executionId={current!.id}/>:liveProgress?<LiveSafetyOutput key={liveProgress.run_id} report={liveProgress} checkpoint={true}/>:modelProgress?<ModelEvaluationOutput key={modelProgress.run_id} report={modelProgress} checkpoint={true} client={client} history={history.filter(e=>!!selectedRow?.workflow_fingerprint&&e.workflow_fingerprint===selectedRow.workflow_fingerprint)} executionId={current!.id}/>:selectedRow&&<section className="panel"><h2>Execution output</h2><p className="muted direct-empty">{workflow.kind?"No validated output for this exact execution.":"Unrelated workflow payloads are intentionally not retrieved. Inspect the output in n8n."}</p></section>}
  {output&&<section className="panel"><details><summary>Inspect validated output JSON & provenance</summary><pre className="output-json">{JSON.stringify(output,null,2)}</pre></details></section>}</>}
  </>}

@@ -1,18 +1,20 @@
 import {useEffect,useRef,useState} from "react";
-import {type DirectClient,type LaunchPlan,type Snapshot,type Workflow,workflowLaunchAvailable} from "./direct";
+import {type DirectClient,type LaunchPlan,type Snapshot,type Workflow,type VerificationScope,workflowLaunchAvailable} from "./direct";
+import {VerificationScopeSelect} from "./VerificationScopeSelect";
 import {usesLlm,workflowLabel} from "./workflowCatalog";
 import type {ModelKind} from "./modelEvaluation";
 
 export const isBrowserWorkflow=(w:Workflow)=>w.kind==="safety-live"||w.kind==="provider-daily"||!!w.kind?.startsWith("eval-");
 export const browserAdmissionBlocked=(s:Snapshot|null)=>!!s&&(!!s.browser_lease&&s.browser_lease.state!=="unclaimed"||s.browser_session_lock==="present"||s.browser_session_lock==="unavailable");
-export function standardPlan(w:Workflow):LaunchPlan|null{
- if(w.kind==="safety"||w.kind==="retrieval")return {mode:w.kind};
- if(w.kind==="safety-live"||w.kind?.startsWith("eval-"))return {mode:w.kind as ModelKind|"safety-live",authorized:true};
+export function standardPlan(w:Workflow,scope:VerificationScope="reduced"):LaunchPlan|null{
+ if(w.kind==="safety"||w.kind==="retrieval")return {mode:w.kind,scope};
+ if(w.kind==="safety-live"||w.kind?.startsWith("eval-"))return {mode:w.kind as ModelKind|"safety-live",authorized:true,scope};
  return null;
 }
 const pause=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
 export function WorkflowBatchDialog({client,workflows,onClose,onFinished}:{client:DirectClient;workflows:Workflow[];onClose:()=>void;onFinished:()=>void}){
  const [approved,setApproved]=useState(false),[running,setRunning]=useState(false),[done,setDone]=useState(false);
+ const [scope,setScope]=useState<VerificationScope>("reduced");
  const [messages,setMessages]=useState<string[]>([]),[progress,setProgress]=useState("");
  const stop=useRef(false),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;stop.current=true}},[]);
@@ -24,7 +26,7 @@ export function WorkflowBatchDialog({client,workflows,onClose,onFinished}:{clien
   try{
    for(const w of workflows){
     if(stop.current){log("Stopped before the next dispatch.");break}
-    const label=workflowLabel(w).name,plan=standardPlan(w);
+    const label=workflowLabel(w).name,plan=standardPlan(w,scope);
     const before=await client.state();
     if(!plan||!workflowLaunchAvailable(before,w,true,false)||isBrowserWorkflow(w)&&browserAdmissionBlocked(before))throw Error(label+" is no longer available.");
     if(before.workflows.some(x=>x.managed&&x.latest&&["new","running","waiting"].includes(x.latest.status)))throw Error("Another workflow is active.");
@@ -33,7 +35,7 @@ export function WorkflowBatchDialog({client,workflows,onClose,onFinished}:{clien
     await client.launch(w.id,plan);
     log(label+" · submitted");
     // Match the new dispatch to its exact n8n execution. Never retry an uncertain submission.
-    const deadline=Date.now()+2*60*60*1000;
+    const deadline=Date.now()+(scope==="reduced"?10*60*1000:2*60*60*1000);
     let executionId:string|null=null,terminal=false;
     while(mounted.current&&Date.now()<deadline){
      await pause(5000);
@@ -60,6 +62,7 @@ export function WorkflowBatchDialog({client,workflows,onClose,onFinished}:{clien
  return <div className="dialog-overlay"><section className="direct-dialog" role="dialog" aria-modal="true" aria-label="Run selected workflows">
   <div className="trace-title"><div><span className="eyebrow">Batch execution</span><h2>Run {workflows.length} workflows</h2></div>{!running&&<button className="secondary" onClick={onClose}>Close</button>}</div>
   <div className="dialog-content"><p>Workflows run one at a time. The batch stops if a run fails or its completion cannot be confirmed.</p>
+   <VerificationScopeSelect scope={scope} disabled={running||done} onChange={s=>{setScope(s);setApproved(false)}}/>
    <ul className="batch-list">{workflows.map(w=><li key={w.id}>{workflowLabel(w).name}{usesLlm(w.kind)&&<small>TextGenHub ChatGPT</small>}</li>)}</ul>
    {llm&&!done&&<label className="approval"><input type="checkbox" checked={approved} disabled={running} onChange={e=>setApproved(e.target.checked)}/>Authorize the TextGenHub evaluations in this batch.</label>}
    {!llm&&!done&&<label className="approval"><input type="checkbox" checked={approved} disabled={running} onChange={e=>setApproved(e.target.checked)}/>Confirm these workflow runs.</label>}
