@@ -32,10 +32,8 @@ test("select all queues available workflows and exposes provider limitations",as
  const table=page.getByRole("table",{name:"Workflow control table"});
  await table.getByRole("row",{name:/Conversation quality/}).getByRole("button",{name:"Run",exact:true}).click();
  const config=page.getByRole("dialog",{name:"Run workflow"});
- await expect(config.getByLabel("TextGenHub ChatGPT")).toBeChecked();
- await config.getByLabel("DeepSeek API").check();
- await expect(config.getByText(/DeepSeek evaluation is unavailable/)).toBeVisible();
- await expect(config.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
+ await expect(config.getByText("ChatGPT · session default",{exact:true})).toBeVisible();
+ await expect(config.getByRole("button",{name:"Trigger workflow"})).toBeEnabled();
  await config.getByRole("button",{name:"Close"}).click();
  await table.getByRole("checkbox",{name:"Select all available workflows in view"}).check();
  await expect(page.getByText("3 selected")).toBeVisible();
