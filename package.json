@@ -9,7 +9,7 @@
     "verify:local": "npm run build && node scripts/workflow-dev-browser.mjs --verify",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test tests/report.test.ts tests/dailyAcceptance.test.ts tests/expandedSafety.test.ts tests/origin.test.ts tests/workflowControl.test.ts",
+    "test": "node --experimental-strip-types --test tests/report.test.ts tests/dailyAcceptance.test.ts tests/expandedSafety.test.ts tests/origin.test.ts tests/workflowControl.test.ts tests/overviewData.test.ts tests/workflowHealth.test.ts",
     "test:browser": "playwright test"
   },
   "dependencies": {

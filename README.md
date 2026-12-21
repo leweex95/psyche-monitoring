@@ -1,6 +1,10 @@
 # Psyche Monitoring
 
-Owner-facing LLMOps and FinOps console for Psyche. GitHub Pages serves the dashboard UI; operational data is fetched directly from the owner's loopback monitoring service and is not uploaded to Pages. The local service accepts browser requests only from this exact Pages origin and the loopback UI. No prompts or conversations are retrieved.
+## Monitoring workspace
+
+The [development dashboard](https://leweex95.github.io/psyche-monitoring/dev/) connects to the authorized local monitor on the operator's computer. The same console is available at `http://127.0.0.1:8765/psyche-monitoring/`. The hosted page requires the running local service for operational evidence. Private telemetry is not uploaded to Pages.
+
+The four sections are Product Overview, Model Evaluation, Unit Economics and Operations. Connection and installation controls are under the settings icon. See the [M1 verification report](docs/M1-COMPONENT-MAP.md) for the component mapping, screenshots and acceptance evidence.
 
 ## Local development
 
@@ -9,9 +13,7 @@ The `feature/workflow-control-dev` branch builds a Pages preview at
 `github-pages` environment to allow that branch. The build preserves the master
 site at the root and publishes the feature build under `dev/`. A later production
 deployment can replace the preview, which can be restored by rerunning the dev
-workflow. The private monitor must be running on the same Windows computer and
-must include the matching dev-origin allowlist update. Browser local-network
-permission may be required.
+workflow. Private operations use the exact local monitor origin described below.
 
 Daily provider checks are installed locally from Connection & settings after the
 matching Psyche monitor is updated. The n8n host requires live, TextGenHub,
@@ -34,9 +36,7 @@ powershell -ExecutionPolicy Bypass -File .\integrations\n8n\start.ps1
 powershell -ExecutionPolicy Bypass -File .\integrations\n8n\start-monitoring.ps1
 ```
 
-Open the published [Psyche monitoring dashboard](https://leweex95.github.io/psyche-monitoring/) on the same Windows computer. The local monitor must be running; it stays bound to `127.0.0.1` and accepts the exact Pages dashboard path only. Paste your existing n8n API key once. On Windows, Psyche protects it with DPAPI and reconnects automatically after monitor restarts. Do not generate a replacement key. To remove the saved key, use Connection & settings → Disconnect. The loopback UI at `http://127.0.0.1:8765/psyche-monitoring/` remains available.
-
-Pages JavaScript reads the local service in your browser. The service never sends monitoring records to GitHub Pages, and Pages has no API credential or data storage access. Use the hosted UI on the Windows computer that runs n8n; it cannot reach another computer's loopback service.
+Open \`http://127.0.0.1:8765/psyche-monitoring/\` on the computer running the local monitor. Use the settings icon to connect the existing n8n API key. Windows protects the key with DPAPI. Use Connection & settings → Disconnect to remove the saved key. The hosted development dashboard requires the authorized local monitor for live evidence.
 
 Install versioned managed workflows through the UI. The service creates separate copies and never overwrites unrelated workflows. The inventory includes provider reliability, degraded safety, live TextGenHub safety, local retrieval and nine model-evaluation workflows. The registered evaluation catalog distinguishes engine capabilities from available native adapters; an unavailable adapter is not executable.
 

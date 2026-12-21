@@ -10,7 +10,7 @@ function DevRoute(){
  const [hash,setHash]=useState(window.location.hash);
  useEffect(()=>{const update=()=>setHash(window.location.hash);window.addEventListener("hashchange",update);return()=>window.removeEventListener("hashchange",update)},[]);
  if(hash==="#/ai-model-benchmark")return <><a className="bench-back" href="#/">← Monitoring dev</a><BenchmarkDevPreview/></>;
- return <><a className="bench-back" href="#/ai-model-benchmark">AI Model Benchmark preview →</a>{isMonitoringOperator()?<DirectConsole/>:<PrivateOnly/>}</>;
+ return isMonitoringOperator()?<DirectConsole/>:<PrivateOnly/>;
 }
 const dev=window.location.pathname.startsWith("/psyche-monitoring/dev/");
 createRoot(document.getElementById("root")!).render(<React.StrictMode>{dev?<DevRoute/>:isMonitoringOperator()?<DirectConsole/>:<PrivateOnly/>}</React.StrictMode>);
