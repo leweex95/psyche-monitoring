@@ -165,3 +165,22 @@ table[aria-label="Evaluation results"] td .text-button+.text-button{margin-left:
 .group-select{min-height:32px;padding:4px 8px;cursor:pointer}
 .group-select:has(input:disabled){opacity:.5;cursor:not-allowed}
 .group-select input{width:16px;height:16px;cursor:inherit}
+
+/* Interactive workflow outcomes and findings */
+.outcome-days .ops-distribution{height:20px;overflow:visible}
+.outcome-segment{display:block;min-width:0;border:0;padding:0;cursor:pointer}
+.outcome-segment.success,.legend-dot.success{background:#37c69b}
+.outcome-segment.failed,.legend-dot.failed{background:#fa777b}
+.outcome-segment.unobserved,.legend-dot.unobserved{background:#738398}
+.outcome-segment[aria-pressed="true"],.outcome-segment:focus-visible{outline:2px solid currentColor;outline-offset:2px;box-shadow:inset 0 0 0 2px #17283b;z-index:1}
+.legend-dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.outcome-details,.finding-history{border-top:1px solid var(--border);padding-top:12px;margin-top:12px}
+.outcome-details ul,.finding-history ul{padding-left:20px;display:grid;gap:7px;max-height:300px;overflow:auto}
+.outcome-details li{padding-right:8px}
+.outcome-details li a{margin-left:10px}
+.findings-filter{max-width:230px;margin:12px 0}
+.findings-list{display:grid;gap:10px}
+.finding{border:1px solid var(--border);border-radius:8px;padding:12px}
+.finding small{display:block;color:var(--muted);margin-top:4px}
+.finding p{margin:8px 0}
+.finding-history h3{margin-top:12px}
