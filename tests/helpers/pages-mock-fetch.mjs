@@ -11,6 +11,9 @@ globalThis.fetch=async (input,options={})=>{
     if(p==="/rules/branches/master")return json([{type:"pull_request",parameters:{required_approving_review_count:1}},
       {type:"required_status_checks",parameters:{required_status_checks:[{context:"verify"}]}},
       {type:"non_fast_forward"},{type:"deletion"}]);
+    const pull=/^\/commits\/([a-f0-9]{40})\/pulls$/.exec(p);
+    if(pull)return json(s.unapproved===pull[1]?[]:[{merged_at:"2026-01-01T00:00:00Z",
+      merge_commit_sha:pull[1],base:{ref:"master",repo:{full_name:"leweex95/psyche-monitoring"}}}]);
     if(p.startsWith("/git/ref/")) {
       const ref="refs/"+decodeURIComponent(p.slice("/git/ref/".length));
       return json({ref,object:{type:"commit",sha:s.refs[ref]}});

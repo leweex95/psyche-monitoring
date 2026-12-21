@@ -35,6 +35,7 @@ jobs:
     permissions:
       contents: read
       deployments: read
+      pull-requests: read
     outputs:
       ready: ${{ steps.plan.outputs.ready }}
       production: ${{ steps.pins.outputs.production }}

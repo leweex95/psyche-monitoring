@@ -69,5 +69,7 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     const previous=plan("recover-previous");assert.equal(previous.production,master);assert.equal(previous.development.sha,B);
     assemble();begin();publish(5);
     assert.throws(()=>plan("development",{DEV_REF:"refs/heads/untrusted"}));
+    const state=read("state.json");state.unapproved=master;write("state.json",state);
+    assert.throws(()=>plan("production"));
   } finally {rmSync(dir,{recursive:true,force:true});}
 });

@@ -33,7 +33,9 @@ and loopback checks unchanged. Do not add preview origins to the monitor.
 
 The publisher checks the active master ruleset for at least one PR approval,
 the verify status check, and restrictions on force pushes and deletion. It
-requires production commits to be on the first-parent history of master.
+requires production commits to be merge commits of merged PRs targeting master
+and on its first-parent history. Historical direct pushes cannot be selected
+for rollback.
 Repository administrators must configure and review the ruleset, including
 bypass permissions, and restrict the github-pages environment to master.
 The workflow check cannot establish whether an administrator has bypass rights.

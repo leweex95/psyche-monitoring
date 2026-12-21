@@ -53,6 +53,14 @@ async function resolveRef(ref,requested) {
   }
   return {ref,sha};
 }
+async function approvedMaster(sha) {
+  firstParent("history",sha);
+  const pulls=await api("/commits/"+sha+"/pulls");
+  if(!pulls.some(p=>p.merged_at && p.base?.ref==="master" &&
+      p.base?.repo?.full_name===repo && p.merge_commit_sha===sha))
+    throw Error("Production SHA must be the merge commit of a PR targeting master");
+  return sha;
+}
 async function liveMatches(candidate,attempts=1) {
   for(let i=0;i<attempts;i++) {
     try {
@@ -95,7 +103,7 @@ async function plan() {
   if(mode==="recover-previous") {
     if(previous.success)throw Error("Latest release is already successful");
     const c=await lastSuccessful();
-    firstParent("history",c.production);
+    await approvedMaster(c.production);
     return {production:c.production,development:c.development,evidence:c.evidence,
       devFiles:c.devFiles,devBuildRun:c.devBuildRun,
       prodFiles:c.prodFiles,prodBuildRun:c.prodBuildRun,
@@ -103,11 +111,11 @@ async function plan() {
   }
   if(previous && !previous.success) throw Error("Unfinished release journal. Run recover before publishing.");
   if(previous && !await liveMatches(previous.candidate,4)) throw Error("Published site differs from journal. Run recover.");
-  const master=firstParent("history",env.MASTER_SHA);
+  const master=await approvedMaster(env.MASTER_SHA);
   let selected;
   if(mode==="initialize") selected=await resolveRef(LEGACY_REF,LEGACY_SHA);
   if(mode==="development") selected=await resolveRef(env.DEV_REF,env.DEV_SHA||undefined);
-  if(mode==="rollback-production") selected={sha:firstParent("history",env.PROD_SHA)};
+  if(mode==="rollback-production") selected={sha:await approvedMaster(env.PROD_SHA)};
   const pins=selectPins(mode,previous?.candidate,master,selected);
   const evidence=previous?.candidate.development.sha===pins.development.sha?previous.candidate.evidence:null;
   const sameProduction=previous?.candidate.production===pins.production;
