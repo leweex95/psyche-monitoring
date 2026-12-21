@@ -84,7 +84,9 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     assert.throws(()=>plan("development",{DEV_REF:"refs/heads/untrusted"}));
     const state=read("state.json");state.noReview=true;write("state.json",state);
     assert.throws(()=>plan("production"));
-    state.noReview=false;state.noCI=true;write("state.json",state);
+    state.noReview=false;state.changesRequested=true;write("state.json",state);
+    assert.throws(()=>plan("production"));
+    state.changesRequested=false;state.noCI=true;write("state.json",state);
     assert.throws(()=>plan("production"));
     state.noCI=false;state.unapproved=master;write("state.json",state);
     assert.throws(()=>plan("production"));

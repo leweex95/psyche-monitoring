@@ -18,7 +18,7 @@ globalThis.fetch=async (input,options={})=>{
     if(p==="/issues/51/comments")return json(s.comments??[]);
     if(p==="/collaborators/maintainer/permission")return json({permission:"write",role_name:"maintain"});
     if(p==="/collaborators/outsider/permission")return json({permission:"read",role_name:"read"});
-    if(p==="/rules/branches/master")return json([{type:"pull_request",parameters:{required_approving_review_count:1}},
+    if(p==="/rules/branches/master")return json([{type:"pull_request",parameters:{required_approving_review_count:0}},
       {type:"required_status_checks",parameters:{strict_required_status_checks_policy:true,required_status_checks:[{context:"verify"}]}},
       {type:"non_fast_forward"},{type:"deletion"}]);
     const pull=/^\/commits\/([a-f0-9]{40})\/pulls$/.exec(p);
@@ -26,7 +26,8 @@ globalThis.fetch=async (input,options={})=>{
       number:pull[1],merge_commit_sha:pull[1],base:{ref:"master",repo:{full_name:"leweex95/psyche-monitoring"}}}]);
     if(/^\/pulls\/[a-f0-9]{40}$/.test(p))return json({number:p.split("/")[2],merged_at:"2026-01-01T00:00:00Z",merge_commit_sha:p.split("/")[2],
       head:{sha:"c".repeat(40)},user:{login:"author"},base:{ref:"master",repo:{full_name:"leweex95/psyche-monitoring"}}});
-    if(/^\/pulls\/[a-f0-9]{40}\/reviews$/.test(p))return json(s.noReview?[]:[{state:"APPROVED",commit_id:"c".repeat(40),user:{login:"reviewer"}}]);
+    if(/^\/pulls\/[a-f0-9]{40}\/reviews$/.test(p))return json(s.changesRequested?[{state:"CHANGES_REQUESTED",user:{login:"reviewer"}}]:[]);
+    if(/^\/issues\/[a-f0-9]{40}\/comments$/.test(p))return json(s.noReview?[]:[{id:1,user:{login:"leweex95",id:74991597,type:"User"},body:"/approve-release "+"c".repeat(40),created_at:"2025-12-31T00:00:00Z",updated_at:"2025-12-31T00:00:00Z"}]);
     if(p==="/collaborators/reviewer/permission")return json({permission:"write"});
     if(/^\/commits\/[a-f0-9]{40}\/check-runs$/.test(p))return json({total_count:1,check_runs:[{
       id:10,name:"verify",head_sha:"c".repeat(40),status:"completed",conclusion:s.noCI?"failure":"success",

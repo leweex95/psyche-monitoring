@@ -29,17 +29,31 @@ export function requireMergedPull(p,sha,repo) {
      p.merge_commit_sha!==sha || !SHA.test(p.head?.sha??"")) throw Error("Not a merged master PR tip");
   return p;
 }
-export function requireApproval(reviews,head,author) {
+export function requireNoRequestedChanges(reviews) {
   const latest=new Map();
   for(const r of reviews) {
     if(!r.user?.login || !["APPROVED","CHANGES_REQUESTED","DISMISSED"].includes(r.state))continue;
     latest.set(r.user.login.toLowerCase(),r);
   }
   if([...latest.values()].some(r=>r.state==="CHANGES_REQUESTED")) throw Error("Changes requested on merged PR");
-  const approvals=[...latest.values()].filter(r=>r.state==="APPROVED" && r.commit_id===head &&
-    r.user.login.toLowerCase()!==author?.toLowerCase());
-  if(!approvals.length)throw Error("No independent approval for PR head");
-  return approvals;
+}
+// GitHub comments are the auditable approval mechanism for the single-owner
+// repository. The account ID is immutable; neither a bot nor a collaborator
+// can approve in the owner's place. This is separate from auto-release opt-in.
+export function requireOwnerApproval(comments, head, mergedAt) {
+  requireSha(head);
+  const merged=Date.parse(mergedAt);
+  if(!Number.isFinite(merged))throw Error("Invalid PR merge time");
+  let approved=false;
+  for(const c of [...comments].sort((a,b)=>a.id-b.id)) {
+    if(c.user?.type!=="User" || c.user.id!==74991597 ||
+       c.user.login?.toLowerCase()!=="leweex95" ||
+       !Number.isInteger(c.id) || !Number.isFinite(Date.parse(c.created_at)) ||
+       Date.parse(c.created_at)>=merged || c.updated_at!==c.created_at)continue;
+    const match=/^\/(approve|revoke)-release ([a-f0-9]{40})\s*$/.exec(c.body??"");
+    if(match?.[2]===head)approved=match[1]==="approve";
+  }
+  if(!approved)throw Error("No SHA-bound pre-merge owner approval");
 }
 export function requireVerifiedCheck(checks,run,head,repo) {
   if(!checks.some(c=>c.name==="verify" && c.head_sha===head && c.status==="completed" &&
@@ -122,12 +136,12 @@ export function assertUnchanged(previousId, current) {
   if((current?.id ?? null) !== previousId) throw Error("Journal changed during build");
 }
 export function requireMasterRules(rules) {
-  const review=rules.find(r=>r.type==="pull_request" && r.parameters?.required_approving_review_count>=1);
+  const review=rules.find(r=>r.type==="pull_request" && Number.isInteger(r.parameters?.required_approving_review_count) && r.parameters.required_approving_review_count>=0);
   const checks=rules.some(r=>r.type==="required_status_checks" &&
     r.parameters?.strict_required_status_checks_policy===true &&
     r.parameters?.required_status_checks?.some(c=>c.context==="verify"));
   if(!review || !checks || !rules.some(r=>r.type==="non_fast_forward") || !rules.some(r=>r.type==="deletion"))
-    throw Error("Master requires active ruleset protection for PR review, verify, force pushes and deletion");
+    throw Error("Master requires active ruleset protection for PRs, verify, force pushes and deletion");
 }
 export function requirePublishingSettings(environment,policies,legacy,pages) {
   if(!environment?.deployment_branch_policy?.custom_branch_policies ||

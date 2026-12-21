@@ -4,6 +4,10 @@
 
 ## Release
 
+Before merging, the repository owner records `/approve-release <full PR head SHA>`
+for production eligibility, whether or not automatic release is requested.
+Repeat after new commits; `/revoke-release <full PR head SHA>` cancels approval.
+
 - [ ] Deploy to production after merge
 
 For an automatic release, an authorized maintainer must also comment

@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {execFileSync} from "node:child_process";
-import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,requireManualRelease,assertJournalReady,assertUnchanged,validateEvidence,validateFiles,fileHashes,validateCandidate,publicManifest,requireMasterRules,requireMergedPull,requireApproval,requireVerifiedCheck,requirePublishingSettings} from "../scripts/pages-release.mjs";
+import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,requireManualRelease,assertJournalReady,assertUnchanged,validateEvidence,validateFiles,fileHashes,validateCandidate,publicManifest,requireMasterRules,requireMergedPull,requireNoRequestedChanges,requireOwnerApproval,requireVerifiedCheck,requirePublishingSettings} from "../scripts/pages-release.mjs";
 import {releaseOptIn,releaseCommand,requireMergedEvent,newerOnMaster} from "../scripts/pages-release.mjs";
 
 const A="a".repeat(40),B="b".repeat(40),C="c".repeat(40);
@@ -23,7 +23,7 @@ test("Pages preflight rejects extra branches and competing publishers",()=>{
   assert.throws(()=>requirePublishingSettings(env,policies,legacy,{build_type:"legacy"}));
 });
 
-test("GitHub merge, squash and rebase tips require independent current approval and CI",()=>{
+test("GitHub merge, squash and rebase tips require current owner approval and CI",()=>{
   const repo="leweex95/psyche-monitoring";
   for(const method of ["merge","squash","rebase"]) {
     const p={merged_at:"2026-01-01",base:{ref:"master",repo:{full_name:repo}},
@@ -32,11 +32,22 @@ test("GitHub merge, squash and rebase tips require independent current approval 
     assert.throws(()=>requireMergedPull(p,C,repo));
   }
   const approval={state:"APPROVED",commit_id:B,user:{login:"reviewer"}};
-  assert.equal(requireApproval([approval],B,"author").length,1);
-  assert.throws(()=>requireApproval([approval],C,"author"));
-  assert.throws(()=>requireApproval([approval],B,"reviewer"));
-  assert.throws(()=>requireApproval([approval,{...approval,state:"CHANGES_REQUESTED"}],B,"author"));
-  assert.throws(()=>requireApproval([approval,{...approval,state:"DISMISSED"}],B,"author"));
+  assert.doesNotThrow(()=>requireNoRequestedChanges([]));
+  assert.throws(()=>requireNoRequestedChanges([approval,{...approval,state:"CHANGES_REQUESTED"}]));
+  assert.doesNotThrow(()=>requireNoRequestedChanges([approval,{...approval,state:"DISMISSED"}]));
+  const owner={id:1,user:{login:"leweex95",id:74991597,type:"User"},body:"/approve-release "+B,
+    created_at:"2026-01-01",updated_at:"2026-01-01"};
+  const merged="2026-01-02";
+  assert.doesNotThrow(()=>requireOwnerApproval([owner],B,merged));
+  assert.throws(()=>requireOwnerApproval([],B,merged));
+  assert.throws(()=>requireOwnerApproval([owner],C,merged));
+  for(const patch of [{user:{...owner.user,id:123}},{user:{...owner.user,type:"Bot"}},
+    {user:{...owner.user,login:"collaborator"}},{updated_at:merged},
+    {created_at:merged,updated_at:merged},{body:"/authorize-production "+B},
+    {created_at:"invalid",updated_at:"invalid"}])
+    assert.throws(()=>requireOwnerApproval([{...owner,...patch}],B,merged));
+  assert.throws(()=>requireOwnerApproval([owner,{...owner,id:2,body:"/revoke-release "+B}],B,merged));
+  assert.doesNotThrow(()=>requireOwnerApproval([owner,{...owner,id:2,body:"/revoke-release "+B},{...owner,id:3}],B,merged));
   const check={name:"verify",head_sha:B,status:"completed",conclusion:"success",app:{slug:"github-actions"},
     details_url:`https://github.com/${repo}/actions/runs/99/job/123`};
   const run={id:99,path:".github/workflows/ci.yml",event:"pull_request",head_sha:B,conclusion:"success"};
@@ -115,13 +126,14 @@ test("serialized requests reject stale plans and uncertain deployments until rec
   assert.throws(()=>assertUnchanged(null,committed));
   assert.doesNotThrow(()=>assertUnchanged(null,null));
 });
-test("publishing requires active master review and verification rules",()=>{
+test("publishing requires active master PR and verification rules",()=>{
   const rules=[{type:"pull_request",parameters:{required_approving_review_count:1}},
     {type:"required_status_checks",parameters:{strict_required_status_checks_policy:true,required_status_checks:[{context:"verify"}]}},
     {type:"non_fast_forward"},{type:"deletion"}];
   assert.doesNotThrow(()=>requireMasterRules(rules));
   for(let i=0;i<rules.length;i++)assert.throws(()=>requireMasterRules(rules.filter((_,j)=>i!==j)));
-  assert.throws(()=>requireMasterRules([{...rules[0],parameters:{required_approving_review_count:0}},...rules.slice(1)]));
+  assert.doesNotThrow(()=>requireMasterRules([{...rules[0],parameters:{required_approving_review_count:0}},...rules.slice(1)]));
+  assert.throws(()=>requireMasterRules([{...rules[0],parameters:{}},...rules.slice(1)]));
 });
 test("assembly preserves both paths, pinned evidence and production exclusions",()=>{
   const dir=mkdtempSync(path.join(tmpdir(),"psyche-pages-test-"));

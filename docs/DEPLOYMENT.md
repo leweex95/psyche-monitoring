@@ -9,7 +9,16 @@ explicit release authorization described below. A development
 deployment is an independent selection and needs no PR. Trusted feature branches
 can be deployed to /dev/ before merging.
 
-## Opt in to production
+## Owner approval and production opt-in
+
+Before merging, the repository owner (`leweex95`, GitHub account ID 74991597)
+comments `/approve-release <full PR head SHA>` after reviewing changes and CI.
+Repeat after new commits; `/revoke-release <full PR head SHA>` cancels approval.
+Only an unedited owner comment created strictly before merging counts. This
+is not an independent review; agents using the owner account act on the owner's
+authority. Outstanding requests for changes still block publication. A PR lacking
+owner approval may merge under GitHub rules but cannot publish to production.
+The approval is separate from automatic release authorization.
 
 The PR template leaves **Deploy to production after merge** unchecked. To opt in,
 check it and have a repository maintainer or administrator comment
@@ -73,27 +82,27 @@ isolated hosted preview requires a separately approved origin with no monitor
 CORS authorization or production credentials. Keep the existing exact origin
 and loopback checks unchanged. Do not add preview origins to the monitor.
 
-The publisher checks active master rules for at least one PR approval,
+The publisher checks active master rules requiring a PR (zero independent approvals is supported),
 strict up-to-date `verify` status checks, and restrictions on force pushes and
 deletion. It requires the SHA to be on master’s first-parent history and to
 match GitHub’s merged PR tip. GitHub reports that tip for merge, squash and
-rebase merges. The publisher also checks for an independent approval of the
-PR head from a current repository writer and successful pull-request CI from
+rebase merges. The publisher also checks for SHA-bound pre-merge owner approval of the
+PR head, no outstanding requests for changes, and successful pull-request CI from
 `.github/workflows/ci.yml`. These checks run during planning and again before
 publishing. Direct pushes and unreviewed historical PRs cannot be selected.
 Repository administrators must configure and review the ruleset, including
 bypass permissions, and restrict the github-pages environment to master.
 The workflow check cannot establish whether an administrator has bypass rights
 or inspect the environment’s deployment restrictions. Review those settings
-in GitHub before activation. Require review of workflow changes and disable
+in GitHub before activation. Require owner review of workflow changes and disable
 unneeded bypasses. The rules endpoint only returns active rulesets, so legacy
 branch protection alone does not satisfy this preflight.
 
 At the corrective review, master had no active ruleset, PR #52 had no
-recorded approvals, and the Pages environment permitted the legacy branch.
+recorded owner approval, and the Pages environment permitted the legacy branch.
 Initialization against that exact master therefore fails closed. A reviewed,
 CI-passing PR #51 merged under the configured rules provides the first eligible
-production tip. A squash merge is supported. Keep the approval check intact.
+production tip. A squash merge is supported. Keep the owner approval check intact.
 Use protected branches and require the latest CI result before merging.
 
 ## State and release operations
@@ -157,14 +166,14 @@ settings.
 
 1. Review PR #51 and its required CI, including the release tests and browser
    tests. Review PR #48 separately and leave it open.
-2. Configure an active master branch ruleset requiring PR review, the strict
+2. Configure an active master branch ruleset requiring a PR, the strict
    up-to-date verify check, no force pushes and no deletion. Disable bypasses
    as appropriate. Confirm Pages uses GitHub Actions.
 3. Before merging, freeze legacy deployments and wait for in-flight Pages
    deployments to finish. Disable the legacy Deploy workflow development preview
    workflow in Actions. Remove the legacy branch policy from github-pages,
    leaving only the master branch policy. Do not delete the branch.
-4. After the design review and successful CI, merge PR #51 without release opt-in.
+4. After design review and successful CI, record owner approval of the exact PR head and merge PR #51 without release opt-in.
    Set the trusted ref variable if needed. Automatic releases require an
    initialized journal and the workflow already installed on master.
 5. Manually run initialize from master with the eligible production SHA. Check the release manifest, both URLs,

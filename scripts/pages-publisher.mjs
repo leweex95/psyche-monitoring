@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync,mkdirSync,cpSync,readdirSync,lstatSync,rmSync
 import path from "node:path";
 import {isDeepStrictEqual} from "node:util";
 import {createHash} from "node:crypto";
-import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,requireManualRelease,releaseOptIn,releaseCommand,requireMergedEvent,newerOnMaster,requireForwardProduction,validateEvidence,validateCandidate,publicManifest,assertJournalReady,assertUnchanged,validateFiles,fileHashes,requireMasterRules,requireMergedPull,requireApproval,requireVerifiedCheck,releaseContents,requirePublishingSettings} from "./pages-release.mjs";
+import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,requireManualRelease,releaseOptIn,releaseCommand,requireMergedEvent,newerOnMaster,requireForwardProduction,validateEvidence,validateCandidate,publicManifest,assertJournalReady,assertUnchanged,validateFiles,fileHashes,requireMasterRules,requireMergedPull,requireNoRequestedChanges,requireOwnerApproval,requireVerifiedCheck,releaseContents,requirePublishingSettings} from "./pages-release.mjs";
 
 const env=process.env;
 const repo="leweex95/psyche-monitoring";
@@ -67,13 +67,8 @@ async function approvedMaster(sha) {
     if(batch.length<100)break;
     if(page===10)throw Error("Review history exceeds validation limit");
   }
-  const approvals=requireApproval(reviews,p.head.sha,p.user.login);
-  let authorized=false;
-  for(const review of approvals) {
-    const permission=await api("/collaborators/"+encodeURIComponent(review.user.login)+"/permission");
-    if(["write","admin"].includes(permission.permission))authorized=true;
-  }
-  if(!authorized)throw Error("No approval from a repository writer");
+  requireNoRequestedChanges(reviews);
+  requireOwnerApproval(await prComments(p.number),p.head.sha,p.merged_at);
   const checks=await api("/commits/"+p.head.sha+"/check-runs?per_page=100");
   if(checks.total_count>100)throw Error("Too many checks to validate safely");
   const matching=checks.check_runs.filter(c=>c.name==="verify" && c.app?.slug==="github-actions" &&
@@ -90,6 +85,16 @@ async function approvedMaster(sha) {
   if(!found)throw Error("PR head lacks successful dashboard CI");
   return sha;
 }
+async function prComments(number) {
+  const comments=[];
+  for(let page=1;page<=10;page++) {
+    const batch=await api(`/issues/${number}/comments?per_page=100&page=${page}`);
+    comments.push(...batch);
+    if(batch.length<100)break;
+    if(page===10)throw Error("Release authorization history exceeds validation limit");
+  }
+  return comments;
+}
 async function authorizedMerge() {
   const event=read(env.GITHUB_EVENT_PATH);
   if(event.action!=="closed")throw Error("Expected closed PR event");
@@ -97,13 +102,7 @@ async function authorizedMerge() {
   if(!releaseOptIn(snapshot.body))return null;
   const p=requireMergedPull(await api("/pulls/"+snapshot.number),snapshot.merge_commit_sha,repo);
   if(p.head.sha!==snapshot.head.sha || p.merged_at!==snapshot.merged_at)throw Error("Merged PR changed");
-  const comments=[];
-  for(let page=1;page<=10;page++) {
-    const batch=await api(`/issues/${p.number}/comments?per_page=100&page=${page}`);
-    comments.push(...batch);
-    if(batch.length<100)break;
-    if(page===10)throw Error("Release authorization history exceeds validation limit");
-  }
+  const comments=await prComments(p.number);
   const permissions={};
   for(const c of comments) {
     if(c.user?.type!=="User" || !/^\/(authorize|cancel)-production /.test(c.body??""))continue;
