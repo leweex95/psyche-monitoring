@@ -62,7 +62,7 @@ export function releaseCommand(comments, head, mergedAt, permissions, automation
   if(!Array.isArray(automation) || !automation.every(x=>typeof x==="string")) throw Error("Invalid release automation allowlist");
   let decision=false;
   for(const c of [...comments].sort((a,b)=>a.id-b.id)) {
-    if(!c.user?.login || !c.created_at || c.created_at>mergedAt ||
+    if(!c.user?.login || !c.created_at || c.created_at>=mergedAt ||
        c.updated_at!==c.created_at) continue;
     const match=/^\/(authorize|cancel)-production ([a-f0-9]{40})\s*$/.exec(c.body??"");
     if(!match || match[2]!==head) continue;
@@ -86,6 +86,10 @@ export function newerOnMaster(history, current, proposed) {
   const a=commits.indexOf(requireSha(current)), b=commits.indexOf(requireSha(proposed));
   if(a<0 || b<0)throw Error("Release pins must be on first-parent master");
   return b<a;
+}
+export function requireForwardProduction(history,current,proposed) {
+  if(current && !newerOnMaster(history,current,proposed))
+    throw Error("Automatic release cannot replace an equal or newer production pin");
 }
 export function selectPins(mode, previous, productionSha, selected) {
   if (mode === "initialize") {

@@ -124,5 +124,22 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     event.pull_request.merge_commit_sha=master;state.autoSha=master;write("event.json",event);
     const after=read("state.json");after.autoSha=master;write("state.json",after);
     assert.equal(plan("production",auto).skip,true);
+    // Two merges can queue in either order. A newer release wins even if an
+    // older authorized plan was already built when the newer one published.
+    git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","fourth");
+    const fourth=git("rev-parse","HEAD");
+    event.pull_request.merge_commit_sha=fourth;after.autoSha=fourth;
+    write("event.json",event);write("state.json",after);
+    const older=plan("production",auto);assemble();
+    const olderCandidate=read("candidate.json");
+    git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","fifth");
+    master=git("rev-parse","HEAD");
+    plan("production");assemble();begin();publish(9);
+    write("plan.json",older);write("candidate.json",olderCandidate);
+    assert.throws(()=>invoke("begin",auto)); // journal changed during the build
+    older.previousId=9;
+    write("plan.json",older);
+    assert.throws(()=>invoke("begin",auto)); // forward-only guard at publish time
+    assert.equal(plan("production",auto).skip,true); // delayed event plans after newer release
   } finally {rmSync(dir,{recursive:true,force:true});}
 });

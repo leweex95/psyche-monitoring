@@ -14,12 +14,15 @@ can be deployed to /dev/ before merging.
 The PR template leaves **Deploy to production after merge** unchecked. To opt in,
 check it and have a repository maintainer or administrator comment
 `/authorize-production <full PR head SHA>` on the PR before merging. Repeat the
-command after any new commit. To revoke it before merge, comment
+command after any new commit. The command must precede the merge timestamp.
+To revoke it before merge, comment
 `/cancel-production <full PR head SHA>`. Commands must be unedited. The latest
 authorized command for that head wins. Checkbox edits alone grant no authority.
 The publisher rechecks authorization, merged PR identity, review and CI before
-publishing. A failed eligibility check stops the release. A delayed merge event
-cannot replace a newer production pin.
+publishing. A failed eligibility check stops the release. Automatic releases
+must advance the production pin on master’s first-parent history. The publisher
+checks this during planning and again before publication. A changed journal
+invalidates the plan. Explicit manual rollback remains available.
 
 Approved automation may use the same commands from a bot account explicitly
 listed in the repository Actions variable RELEASE_AUTOMATION_LOGINS, a JSON
@@ -34,9 +37,14 @@ eligible SHA. Do not grant the publisher a personal access token.
 
 The development page shows the published pins from release.json and reads
 public GitHub repository metadata for current master, commit comparisons and
-the latest 20 publisher runs. Commits outside master indicate unmerged
-development work. Commits on master beyond the production pin indicate
-merged, unreleased work. Failed or cancelled runs link to Actions. GitHub API
+the latest 20 completed publisher runs. The comparison uses master as the base
+and the development pin as the head. It reports commits unique to development
+and commits missing from development, including when histories diverge.
+The production-to-master comparison reports merged, unreleased commits and
+flags divergent production history. Unavailable comparisons remain unknown.
+The latest completed release attempt determines health. Successful no-op
+merge events are ignored, and a later successful deployment clears earlier
+failures. Results link to Actions. GitHub API
 limits or outages can make comparisons and run history unavailable. The page
 refreshes every ten minutes and supports manual refresh. No monitor data or
 credentials are sent to GitHub.

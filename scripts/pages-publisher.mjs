@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync,mkdirSync,cpSync,readdirSync,lstatSync,rmSync
 import path from "node:path";
 import {isDeepStrictEqual} from "node:util";
 import {createHash} from "node:crypto";
-import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,requireManualRelease,releaseOptIn,releaseCommand,requireMergedEvent,newerOnMaster,validateEvidence,validateCandidate,publicManifest,assertJournalReady,assertUnchanged,validateFiles,fileHashes,requireMasterRules,requireMergedPull,requireApproval,requireVerifiedCheck,releaseContents,requirePublishingSettings} from "./pages-release.mjs";
+import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,requireManualRelease,releaseOptIn,releaseCommand,requireMergedEvent,newerOnMaster,requireForwardProduction,validateEvidence,validateCandidate,publicManifest,assertJournalReady,assertUnchanged,validateFiles,fileHashes,requireMasterRules,requireMergedPull,requireApproval,requireVerifiedCheck,releaseContents,requirePublishingSettings} from "./pages-release.mjs";
 
 const env=process.env;
 const repo="leweex95/psyche-monitoring";
@@ -254,6 +254,7 @@ async function begin() {
   await approvedMaster(c.production);
   const current=await latest();
   assertUnchanged(p.previousId,current);
+  if(p.automatic)requireForwardProduction("history",current?.candidate.production,c.production);
   if(p.recoverId) {
     if(current?.id!==p.recoverId || !isDeepStrictEqual(releaseContents(current.candidate),releaseContents(c)))
       throw Error("Recovery candidate changed");
