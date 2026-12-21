@@ -1,8 +1,10 @@
 import {test,expect} from "@playwright/test";
 test("authorized hosted development route connects to the local monitor",async({page})=>{
  const requests:string[]=[];
+ await page.route("https://api.github.com/**",route=>route.fulfill({status:503,headers:{"access-control-allow-origin":"*"}}));
  await page.route("https://leweex95.github.io/psyche-monitoring/**",async route=>{
   const path=new URL(route.request().url()).pathname.replace("/psyche-monitoring/dev/","/psyche-monitoring/");
+  if(path==="/psyche-monitoring/release.json")return route.fulfill({status:404});
   await route.fulfill({response:await route.fetch({url:"http://127.0.0.1:4173"+path})});
  });
  await page.route("http://127.0.0.1:8765/**",async route=>{
@@ -20,6 +22,34 @@ test("authorized hosted development route connects to the local monitor",async({
  for(const section of ["Model Evaluation","Unit Economics","Operations","Product Overview"])
   await nav.getByRole("button",{name:section,exact:true}).click();
  expect(requests).toContain("/api/session");expect(requests).toContain("/api/direct/state");
+});
+
+test("development deployment status separates unreleased and unmerged commits and links failures",async({page})=>{
+ const prod="a".repeat(40),dev="b".repeat(40),master="c".repeat(40);
+ await page.route("https://leweex95.github.io/psyche-monitoring/**",async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path.endsWith("/release.json"))return route.fulfill({json:{production:prod,development:{sha:dev,ref:"refs/heads/feature/example"}}});
+  const local=path.replace("/psyche-monitoring/dev/","/psyche-monitoring/");
+  return route.fulfill({response:await route.fetch({url:"http://127.0.0.1:4173"+local})});
+ });
+ await page.route("https://api.github.com/**",route=>{
+  const path=new URL(route.request().url()).pathname;
+  const body=path.endsWith("/commits/master")?{sha:master}:path.includes("/compare/"+prod)?
+   {status:"ahead",ahead_by:3,behind_by:0}:path.includes("/compare/"+master+"..."+dev)?
+   {status:"diverged",ahead_by:2,behind_by:3}:
+   path.includes("/jobs")?{jobs:[{name:"deploy",status:"completed",conclusion:path.includes("/124/")?"skipped":path.includes("/123/")?"success":"failure"}]}:
+   {workflow_runs:[{id:124,status:"completed",conclusion:"success",updated_at:"2026-01-02T00:00:00Z"},
+     {id:123,status:"completed",conclusion:"success",updated_at:"2026-01-01T00:00:00Z"},
+     {id:122,status:"completed",conclusion:"failure",updated_at:"2025-12-31T00:00:00Z"}]};
+  return route.fulfill({json:body,headers:{"access-control-allow-origin":"*"}});
+ });
+ await page.route("http://127.0.0.1:8765/**",route=>route.fulfill({status:503,headers:{"access-control-allow-origin":"https://leweex95.github.io"}}));
+ await page.goto("https://leweex95.github.io/psyche-monitoring/dev/");
+ await expect(page.getByText("3 merged commits awaiting production.")).toBeVisible();
+ await expect(page.getByText("2 development commits are not on master.")).toBeVisible();
+ await expect(page.getByRole("link",{name:"Run #123"})).toHaveAttribute("href","https://github.com/leweex95/psyche-monitoring/actions/runs/123");
+ await expect(page.getByText("Latest deployment succeeded")).toBeVisible();
+ await expect(page.getByRole("link",{name:master.slice(0,12)})).toBeVisible();
 });
 test("unauthorized origins show the private access notice",async({page})=>{
  await page.route("https://example.com/**",async route=>{
