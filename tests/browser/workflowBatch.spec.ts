@@ -32,7 +32,9 @@ test("select all queues available workflows and exposes provider limitations",as
  const table=page.getByRole("table",{name:"Workflow control table"});
  await table.getByRole("row",{name:/Conversation quality/}).getByRole("button",{name:"Run",exact:true}).click();
  const config=page.getByRole("dialog",{name:"Run workflow"});
- await expect(config.getByText("ChatGPT · session default",{exact:true})).toBeVisible();
+ await expect(config.getByRole("radio",{name:/TextGenHub ChatGPT/})).toBeChecked();
+ await expect(config.getByLabel("ChatGPT model")).toHaveValue("GPT-6 Luna");
+ await expect(config.getByLabel("ChatGPT effort")).toHaveValue("Medium");
  await expect(config.getByRole("button",{name:"Trigger workflow"})).toBeEnabled();
  await config.getByRole("button",{name:"Close"}).click();
  await table.getByRole("checkbox",{name:"Select all available workflows in view"}).check();
