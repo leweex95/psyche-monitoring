@@ -1,10 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {buildWorkflowControlRows,countOutcomes} from "../src/workflowControl.ts";
+import {buildWorkflowControlRows,countOutcomes,executionOutcome} from "../src/workflowControl.ts";
 import type {Workflow,Execution} from "../src/direct.ts";
 import type {FinOpsHistory,FinOpsRun} from "../src/finops.ts";
 const now=1760000000000;
-const run=(id:string,workflow_id:string,status:string,started_ms=now-1000):Execution=>({id,workflow_id,status,trigger:"manual",started_ms,stopped_ms:started_ms+100,data_kind:"live",decision:null,output_available:true});
+const run=(id:string,workflow_id:string,status:string,started_ms=now-1000):Execution=>({id,workflow_id,status,trigger:"manual",started_ms,stopped_ms:started_ms+100,data_kind:"live",decision:status==="success"?"pass":null,output_available:true});
 const wf=(id:string,name:string,latest:Execution|null):Workflow=>({id,name,latest,active:true,managed:true,schedule:false,kind:null});
 test("control rows join exact identities, separate missing outcomes and preserve unknown costs",()=>{
  const a=run("1","a","success"),b=run("2","b","error"),pending=run("3","c","running");
@@ -18,5 +18,14 @@ test("control rows join exact identities, separate missing outcomes and preserve
  assert.equal(rows.find(r=>r.id==="b")?.cost.source,"unavailable");
  assert.equal(rows.find(r=>r.id==="c")?.health.latest,"no_data");
  assert.equal(rows.find(r=>r.id==="d")?.health.recent.length,0);
- assert.deepEqual(countOutcomes([a,b,pending],now,86400000),{success:1,failed:1,no_data:1});
+ assert.deepEqual(countOutcomes([a,b,pending],now,86400000),{success:1,failed:1,no_data:1,inconclusive:0,attention:0});
+});
+test("successful n8n transport does not qualify incomplete or unvalidated evaluations",()=>{
+ const r=run("1","a","success");
+ assert.equal(executionOutcome(r),"success");
+ assert.equal(executionOutcome({...r,decision:"measured"}),"success");
+ assert.equal(executionOutcome({...r,decision:"inconclusive"}),"inconclusive");
+ assert.equal(executionOutcome({...r,decision:"attention_required"}),"attention");
+ assert.equal(executionOutcome({...r,output_available:false}),"no_data");
+ assert.equal(executionOutcome({...r,decision:null}),"no_data");
 });

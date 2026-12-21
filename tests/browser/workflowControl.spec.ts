@@ -3,7 +3,7 @@ import {test,expect} from "@playwright/test";
 test("workflow control triage, sorting and inspectors use local evidence",async({page})=>{
  const now=Date.now();
  const make=(id:string,workflow_id:string,status:string)=>({id,workflow_id,status,trigger:"manual",started_ms:now-60000,stopped_ms:now-59000,data_kind:null,decision:null,output_available:false});
- const failed=make("1","f","error"),passed=make("2","s","success");
+ const failed=make("1","f","error"),passed={...make("2","s","success"),data_kind:"offline_evaluation",decision:"pass",output_available:true};
  const workflows=[
   {id:"s",name:"Safety fallback",active:true,kind:"safety",managed:true,schedule:true,fingerprint:"a".repeat(64),latest:passed},
   {id:"n",name:"Unnamed workflow",active:false,kind:null,managed:false,schedule:false,latest:null},

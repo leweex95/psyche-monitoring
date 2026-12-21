@@ -2,7 +2,7 @@ import type {Workflow,Execution} from "./direct";
 import type {FinOpsHistory,FinOpsRun} from "./finops";
 import {workflowLabel,type Category} from "./workflowCatalog.ts";
 
-export type Outcome="success"|"failed"|"no_data";
+export type Outcome="success"|"failed"|"no_data"|"inconclusive"|"attention";
 export type Suite="safety"|"eval"|"retrieval"|"reliability"|"other";
 export type TriggerKind="schedule"|"webhook"|"manual"|"none";
 export interface ControlRun {
@@ -19,6 +19,14 @@ export interface WorkflowControlRow {
 }
 export function outcome(status:string):Outcome {
  return status==="success"?"success":["error","crashed","canceled","failed"].includes(status)?"failed":"no_data";
+}
+export function executionOutcome(e:Execution):Outcome {
+ const transport=outcome(e.status);
+ if(transport!=="success")return transport;
+ if(!e.output_available||!e.decision)return "no_data";
+ if(e.decision==="pass"||e.decision==="measured")return "success";
+ if(e.decision==="inconclusive")return "inconclusive";
+ return "attention";
 }
 function suiteFor(w:Workflow):Suite {
  if(w.kind==="safety"||w.kind==="safety-live")return "safety";
@@ -47,7 +55,7 @@ function hygiene(w:Workflow,workflows:Workflow[]):string|undefined {
 }
 function asRun(e:Execution,c:FinOpsRun|undefined):ControlRun {
  const cost=c?.data_kind==="live"?c.estimated_cost_usd:null;
- return {id:e.id,outcome:outcome(e.status),status:e.status,startedAt:e.started_ms,
+ return {id:e.id,outcome:executionOutcome(e),status:e.status,startedAt:e.started_ms,
   durationMs:e.started_ms!==null&&e.stopped_ms!==null&&e.stopped_ms>=e.started_ms?e.stopped_ms-e.started_ms:null,
   outputAvailable:e.output_available,error:["error","crashed","canceled"].includes(e.status)?e.status:null,
   costUsd:cost,source:cost===null?"unavailable":"estimated"};
@@ -77,10 +85,10 @@ export function buildWorkflowControlRows(workflows:Workflow[],executions:Executi
    health:{latest:runs[0]?.outcome??"no_data",recent,successCount:recent.filter(r=>r.outcome==="success").length,failedCount:recent.filter(r=>r.outcome==="failed").length},
    cost:{lastRunUsd:last,windowUsd,source:windowUsd!==null||last!==null?"estimated":"unavailable",deltaUsd:last!==null&&previous!==null?last-previous:null},
    hygieneFlag:hygiene(w,workflows)};
- }).sort((a,b)=>({failed:0, success:1,no_data:2}[a.health.latest]-{failed:0,no_data:1,success:2}[b.health.latest])||Number(b.published)-Number(a.published)||Number(a.readOnly)-Number(b.readOnly)||a.name.localeCompare(b.name));
+ }).sort((a,b)=>({failed:0,attention:1,inconclusive:2,no_data:3,success:4}[a.health.latest]-{failed:0,attention:1,inconclusive:2,no_data:3,success:4}[b.health.latest])||Number(b.published)-Number(a.published)||Number(a.readOnly)-Number(b.readOnly)||a.name.localeCompare(b.name));
 }
 export function countOutcomes(executions:Execution[],now:number,windowMs:number){
- const counts={success:0,failed:0,no_data:0};
- for(const e of executions)if(e.data_kind!=="fixture"&&e.started_ms!==null&&e.started_ms>=now-windowMs&&e.started_ms<=now)counts[outcome(e.status)]++;
+ const counts={success:0,failed:0,no_data:0,inconclusive:0,attention:0};
+ for(const e of executions)if(e.data_kind!=="fixture"&&e.started_ms!==null&&e.started_ms>=now-windowMs&&e.started_ms<=now)counts[executionOutcome(e)]++;
  return counts;
 }

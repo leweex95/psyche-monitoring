@@ -53,7 +53,7 @@ export function WorkflowControlPanel({client,snapshot,connected,onHistory,onRun,
   <div className="panel control-panel">
    <div className="trace-title"><div><h2>Workflow control panel</h2><p className="muted small">Browse evaluations by purpose and inspect their recent runs.</p></div></div>
    <div className="control-filters">
-    <div className="control-pills" aria-label="Workflow status">{([["all","All"],["failed","Failed"],["success","Success"],["no_data","No Data"]] as const).map(([k,label])=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{label}</button>)}</div>
+    <div className="control-pills" aria-label="Workflow status">{([["all","All"],["failed","Failed"],["success","Success"],["inconclusive","Inconclusive"],["attention","Attention"],["no_data","No Data"]] as const).map(([k,label])=><button key={k} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{label}</button>)}</div>
     <label className="direct-label">Search<input aria-label="Search workflows" placeholder="Search workflows" value={query} onChange={e=>setQuery(e.target.value)}/></label>
     <label className="direct-label">Trigger<select aria-label="Trigger filter" value={trigger} onChange={e=>setTrigger(e.target.value as TriggerKind|"all")}><option value="all">All triggers</option>{(["schedule","webhook","manual","none"] as const).map(t=><option key={t} value={t}>{t==="none"?"Unknown":t}</option>)}</select></label>
    </div>
