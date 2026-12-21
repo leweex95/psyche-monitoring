@@ -70,7 +70,7 @@ function signals(o:Output){
 }
 const usd=(n:number|null)=>n===null?"Unavailable":"$"+n.toFixed(4);
 
-export function ProductOverview({client,snapshot,connected,onOpen,onEvaluate,onEconomics,onIncidents}:{client:DirectClient;snapshot:Snapshot|null;connected:boolean;onOpen:Open;onEvaluate:()=>void;onEconomics:()=>void;onIncidents:()=>void}){
+export function ProductOverview({client,snapshot,connected,onOpen,onIncidents}:{client:DirectClient;snapshot:Snapshot|null;connected:boolean;onOpen:Open;onIncidents:()=>void}){
  const {rows,failed}=useEvaluationRows(client,snapshot,connected);
  const [range,setRange]=useState<1|7>(1);
  const now=Date.now(),start=now-range*86400000;
@@ -119,7 +119,6 @@ export function ProductOverview({client,snapshot,connected,onOpen,onEvaluate,onE
     <button className="text-button" onClick={onEconomics}>View unit economics →</button>
    </article>
   </div>
-  <div className="product-tabs"><button className="text-button" onClick={onEvaluate}>Explore model evaluation →</button><button className="text-button" onClick={onEconomics}>Explore unit economics →</button></div>
   <WorkflowHealthOverview snapshot={snapshot} connected={connected} onOpen={onOpen}/>
   {connected&&ops&&snapshot?<OutcomeChart snapshot={snapshot} ops={ops} start={start} now={now}/>:<section className="panel"><h2>Workflow outcomes</h2><p className="muted">Execution history unavailable.</p></section>}
   <Findings snapshot={snapshot} client={client} connected={connected} onIncidents={onIncidents}/>

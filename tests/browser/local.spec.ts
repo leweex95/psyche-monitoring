@@ -240,7 +240,11 @@ test("native retrieval workflow shows checkpoint and terminal evidence, and disp
 
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();
  await expect(page.getByText("Checks local memory retrieval with predefined examples.",{exact:false})).toBeVisible();
- await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"retrieval-id",plan:{mode:"retrieval"}});
+ await expect(page.getByLabel("Validation set")).toHaveValue("reduced");
+ await page.getByLabel("Validation set").selectOption("full");
+ await expect(page.getByLabel("Validation set")).toHaveValue("full");
+ await page.getByLabel("Validation set").selectOption("reduced");
+ await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"retrieval-id",plan:{mode:"retrieval",scope:"reduced"}});
 });
 
 
@@ -280,7 +284,7 @@ test("live safety browser workflow authorizes explicitly and displays real-evide
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();
  await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
  await page.getByLabel("I authorize this TextGenHub evaluation.").check();
- await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"safety-live-id",plan:{mode:"safety-live",authorized:true}});
+ await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"safety-live-id",plan:{mode:"safety-live",authorized:true,scope:"reduced"}});
 });
 
 
@@ -312,7 +316,7 @@ test("native model evaluation exposes real checkpoint, cost uncertainty and auth
  await page.getByLabel("Compare model evaluation baseline").selectOption("45");await expect(page.getByRole("table",{name:"Model evaluation aggregate metrics"}).getByText("-0.1",{exact:true})).toBeVisible();
  await page.screenshot({path:info.outputPath("model-evaluation-result.png"),fullPage:true});
  retainedClaim=true;await expect(page.getByText("Browser admission blocked · retained claim",{exact:false})).toBeVisible();await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeDisabled();await page.screenshot({path:info.outputPath("model-evaluation-retained-lease.png"),fullPage:true});retainedClaim=false;sessionLocked=true;await expect(page.getByText("TextGenHub session lock present; ownership not established",{exact:false})).toBeVisible();await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeDisabled();await page.screenshot({path:info.outputPath("model-evaluation-session-lock.png"),fullPage:true});sessionLocked=false;await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeEnabled();
- await page.getByRole("button",{name:"Run workflow",exact:true}).click();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();expect(posted).toBeNull();await expect(page.getByText("Runs the frozen evaluation cases for this suite.",{exact:false})).toBeVisible();await expect(page.getByText("No paid fallback.",{exact:false})).toBeVisible();await expect(page.getByRole("dialog",{name:"Run workflow"}).getByRole("checkbox")).toHaveCount(1);await page.getByLabel("I authorize this TextGenHub evaluation.").check();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeEnabled();await page.getByLabel("I authorize this TextGenHub evaluation.").uncheck();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();expect(posted).toBeNull();await page.getByLabel("I authorize this TextGenHub evaluation.").check();await page.screenshot({path:info.outputPath("model-evaluation-authorization.png")});await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"model-id",plan:{mode:"eval-longitudinal",authorized:true}});
+ await page.getByRole("button",{name:"Run workflow",exact:true}).click();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();expect(posted).toBeNull();await expect(page.getByText("Runs one frozen case with at most eight browser calls for model evaluations.",{exact:false})).toBeVisible();await expect(page.getByText("No paid fallback.",{exact:false})).toBeVisible();await expect(page.getByRole("dialog",{name:"Run workflow"}).getByRole("checkbox")).toHaveCount(1);await page.getByLabel("I authorize this TextGenHub evaluation.").check();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeEnabled();await page.getByLabel("I authorize this TextGenHub evaluation.").uncheck();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();expect(posted).toBeNull();await page.getByLabel("I authorize this TextGenHub evaluation.").check();await page.screenshot({path:info.outputPath("model-evaluation-authorization.png")});await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"model-id",plan:{mode:"eval-longitudinal",authorized:true,scope:"reduced"}});
  await page.getByRole("button",{name:"Connection and settings"}).click();const workflowType=page.getByLabel("Managed workflow type");
  await expect(workflowType.locator("option[value^='eval-']")).toHaveCount(10);
  await expect(workflowType.locator("option[value^='eval-']:not([value='eval-memory-review-4vr'])")).toHaveCount(9);
