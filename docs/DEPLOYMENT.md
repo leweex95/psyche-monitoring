@@ -4,9 +4,42 @@
 
 Each feature starts from master and has one pull request targeting master. CI runs
 unit tests, the TypeScript/Vite build and Playwright. A PR also gets a downloadable
-offline preview artifact. Merging a PR never publishes production. A development
+offline preview artifact. Merging a PR publishes production only with the
+explicit release authorization described below. A development
 deployment is an independent selection and needs no PR. Trusted feature branches
 can be deployed to /dev/ before merging.
+
+## Opt in to production
+
+The PR template leaves **Deploy to production after merge** unchecked. To opt in,
+check it and have a repository maintainer or administrator comment
+`/authorize-production <full PR head SHA>` on the PR before merging. Repeat the
+command after any new commit. To revoke it before merge, comment
+`/cancel-production <full PR head SHA>`. Commands must be unedited. The latest
+authorized command for that head wins. Checkbox edits alone grant no authority.
+The publisher rechecks authorization, merged PR identity, review and CI before
+publishing. A failed eligibility check stops the release. A delayed merge event
+cannot replace a newer production pin.
+
+Approved automation may use the same commands from a bot account explicitly
+listed in the repository Actions variable RELEASE_AUTOMATION_LOGINS, a JSON
+array of exact GitHub bot logins. Repository administrators control this list.
+Leave it unset if no bot is approved. The automatic event uses trusted base
+workflow code and never checks out a PR head for authorization. The existing
+manual production operation remains available for an eligible master SHA.
+GitHub suppresses most workflow events created with GITHUB_TOKEN. If automation
+merges a PR with that token, use an approved GitHub App identity that produces
+the merge event, or use the manual production operation after verifying the
+eligible SHA. Do not grant the publisher a personal access token.
+
+The development page shows the published pins from release.json and reads
+public GitHub repository metadata for current master, commit comparisons and
+the latest 20 publisher runs. Commits outside master indicate unmerged
+development work. Commits on master beyond the production pin indicate
+merged, unreleased work. Failed or cancelled runs link to Actions. GitHub API
+limits or outages can make comparisons and run history unavailable. The page
+refreshes every ten minutes and supports manual refresh. No monitor data or
+credentials are sent to GitHub.
 
 PR #51 contains the executive overview changes and this migration after reconciling
 with master. PR #48 remains an independent, unmerged feature PR targeting master.
@@ -84,7 +117,8 @@ master. The operations are
   be a full SHA reachable from that branch in this repository. Select the previous
   trusted SHA to roll back development.
 - production requires prod_sha, the full SHA of the eligible master commit to
-  release. Select it explicitly after CI and review. Merges do not trigger publishing.
+  release. Select it explicitly after CI and review. Unapproved or unchecked
+  merges do not trigger publishing.
 - rollback-production requires prod_sha, a previously eligible master commit on
   first-parent history. The same approval and CI checks apply.
 - initialize requires prod_sha for the first production pin and uses the pinned
@@ -122,8 +156,9 @@ settings.
    deployments to finish. Disable the legacy Deploy workflow development preview
    workflow in Actions. Remove the legacy branch policy from github-pages,
    leaving only the master branch policy. Do not delete the branch.
-4. After the design review and successful CI, merge PR #51. The merge does not
-   publish. Set the trusted ref variable if needed.
+4. After the design review and successful CI, merge PR #51 without release opt-in.
+   Set the trusted ref variable if needed. Automatic releases require an
+   initialized journal and the workflow already installed on master.
 5. Manually run initialize from master with the eligible production SHA. Check the release manifest, both URLs,
    the development benchmark evidence and authorized local connectivity. Verify
    the production and development SHAs match the intended commits.

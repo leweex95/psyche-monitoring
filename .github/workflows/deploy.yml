@@ -1,5 +1,8 @@
 name: Publish monitoring environments
 on:
+  pull_request_target:
+    branches: [master]
+    types: [closed]
   workflow_dispatch:
     inputs:
       mode:
@@ -28,7 +31,7 @@ concurrency:
   queue: max
 jobs:
   plan:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request_target' && github.event.pull_request.merged == true))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -37,6 +40,7 @@ jobs:
       pages: read
       deployments: read
       pull-requests: read
+      issues: read
     outputs:
       ready: ${{ steps.plan.outputs.ready }}
       production: ${{ steps.pins.outputs.production }}
@@ -71,6 +75,7 @@ jobs:
           DEV_SHA: ${{ inputs.dev_sha }}
           PROD_SHA: ${{ inputs.prod_sha }}
           TRUSTED_DEV_REFS: ${{ vars.TRUSTED_DEV_REFS }}
+          RELEASE_AUTOMATION_LOGINS: ${{ vars.RELEASE_AUTOMATION_LOGINS }}
         run: node tools/scripts/pages-publisher.mjs plan
       - id: pins
         if: steps.plan.outputs.ready == 'true'
@@ -280,6 +285,7 @@ jobs:
       checks: read
       pages: write
       pull-requests: read
+      issues: read
       deployments: write
       id-token: write
     environment:
@@ -306,6 +312,7 @@ jobs:
       - id: journal
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_AUTOMATION_LOGINS: ${{ vars.RELEASE_AUTOMATION_LOGINS }}
         run: node tools/scripts/pages-publisher.mjs begin
       - id: pages
         uses: actions/deploy-pages@v4

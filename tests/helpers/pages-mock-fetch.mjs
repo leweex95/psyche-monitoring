@@ -12,6 +12,12 @@ globalThis.fetch=async (input,options={})=>{
     if(p==="/environments/github-pages/deployment-branch-policies")return json({total_count:1,branch_policies:[{name:"master",type:"branch"}]});
     if(p==="/actions/workflows/461664422")return json({state:s.legacyActive?"active":"disabled_manually"});
     if(p==="/pages")return json({build_type:"workflow"});
+    if(p==="/pulls/51")return json({number:51,merged_at:"2026-01-02T00:00:00Z",
+      merge_commit_sha:s.autoSha,head:{sha:"c".repeat(40)},user:{login:"author"},
+      base:{ref:"master",repo:{full_name:"leweex95/psyche-monitoring"}}});
+    if(p==="/issues/51/comments")return json(s.comments??[]);
+    if(p==="/collaborators/maintainer/permission")return json({permission:"write",role_name:"maintain"});
+    if(p==="/collaborators/outsider/permission")return json({permission:"read",role_name:"read"});
     if(p==="/rules/branches/master")return json([{type:"pull_request",parameters:{required_approving_review_count:1}},
       {type:"required_status_checks",parameters:{strict_required_status_checks_policy:true,required_status_checks:[{context:"verify"}]}},
       {type:"non_fast_forward"},{type:"deletion"}]);

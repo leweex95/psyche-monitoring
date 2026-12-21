@@ -52,6 +52,41 @@ export function requireManualRelease(event, ref) {
   if(event !== "workflow_dispatch" || ref !== "refs/heads/master")
     throw Error("Publishing requires an explicit workflow dispatch from master");
 }
+export function releaseOptIn(body) {
+  return /^\s*[-*] \[[xX]\] Deploy to production after merge\s*$/m.test(body??"");
+}
+// Only an unedited, pre-merge comment from a currently authorized identity
+// can authorize the exact PR head. Description edits never grant authority.
+export function releaseCommand(comments, head, mergedAt, permissions, automation=[]) {
+  requireSha(head);
+  if(!Array.isArray(automation) || !automation.every(x=>typeof x==="string")) throw Error("Invalid release automation allowlist");
+  let decision=false;
+  for(const c of [...comments].sort((a,b)=>a.id-b.id)) {
+    if(!c.user?.login || !c.created_at || c.created_at>mergedAt ||
+       c.updated_at!==c.created_at) continue;
+    const match=/^\/(authorize|cancel)-production ([a-f0-9]{40})\s*$/.exec(c.body??"");
+    if(!match || match[2]!==head) continue;
+    const login=c.user.login.toLowerCase(), permission=permissions[login];
+    const authorized=c.user.type==="Bot"
+      ? automation.some(x=>x.toLowerCase()===login)
+      : c.user.type==="User" && ["maintain","admin"].includes(permission);
+    if(authorized) decision=match[1]==="authorize";
+  }
+  return decision;
+}
+export function requireMergedEvent(event,ref,p,repo) {
+  if(event!=="pull_request_target" || ref!=="refs/heads/master" || !p?.merged_at ||
+     p.base?.ref!=="master" || p.base?.repo?.full_name!==repo ||
+     !Number.isInteger(p.number) || !SHA.test(p.merge_commit_sha??"") || !SHA.test(p.head?.sha??""))
+    throw Error("Expected a merged master pull request");
+  return p;
+}
+export function newerOnMaster(history, current, proposed) {
+  const commits=execFileSync("git",["-C",history,"rev-list","--first-parent","HEAD"],{encoding:"utf8"}).trim().split(/\r?\n/);
+  const a=commits.indexOf(requireSha(current)), b=commits.indexOf(requireSha(proposed));
+  if(a<0 || b<0)throw Error("Release pins must be on first-parent master");
+  return b<a;
+}
 export function selectPins(mode, previous, productionSha, selected) {
   if (mode === "initialize") {
     if (previous) throw Error("Release journal already exists");

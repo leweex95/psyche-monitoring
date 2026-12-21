@@ -6,6 +6,7 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {execFileSync} from "node:child_process";
 import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,requireManualRelease,assertJournalReady,assertUnchanged,validateEvidence,validateFiles,fileHashes,validateCandidate,publicManifest,requireMasterRules,requireMergedPull,requireApproval,requireVerifiedCheck,requirePublishingSettings} from "../scripts/pages-release.mjs";
+import {releaseOptIn,releaseCommand,requireMergedEvent,newerOnMaster} from "../scripts/pages-release.mjs";
 
 const A="a".repeat(40),B="b".repeat(40),C="c".repeat(40);
 const initial={production:A,development:{ref:LEGACY_REF,sha:B}};
@@ -56,7 +57,7 @@ test("production and development are independently pinned, including rollback",(
   assert.throws(()=>selectPins("initialize",null,undefined,{ref:LEGACY_REF,sha:B}));
 });
 
-test("only manual dispatch on master can publish",()=>{
+test("manual dispatch is restricted to master and only merged PRs can request automatic release",()=>{
   assert.doesNotThrow(()=>requireManualRelease("workflow_dispatch","refs/heads/master"));
   for(const event of ["push","pull_request","workflow_run","schedule",undefined])
     assert.throws(()=>requireManualRelease(event,"refs/heads/master"));
@@ -64,7 +65,32 @@ test("only manual dispatch on master can publish",()=>{
   const workflow=readFileSync(new URL("../.github/workflows/deploy.yml",import.meta.url),"utf8");
   const triggers=workflow.split(/^on:\s*$/m)[1]?.split(/^permissions:/m)[0];
   assert.ok(triggers && /^  workflow_dispatch:/m.test(triggers));
+  assert.match(triggers,/^  pull_request_target:/m);
   assert.doesNotMatch(triggers,/^  (push|pull_request|schedule|workflow_run):/m);
+  const p={number:1,merged_at:"2026-01-02",merge_commit_sha:A,head:{sha:B},
+    base:{ref:"master",repo:{full_name:"owner/repo"}}};
+  assert.equal(requireMergedEvent("pull_request_target","refs/heads/master",p,"owner/repo"),p);
+  assert.throws(()=>requireMergedEvent("pull_request_target","refs/heads/master",{...p,merged_at:null},"owner/repo"));
+  assert.throws(()=>requireMergedEvent("pull_request_target","refs/heads/feature",p,"owner/repo"));
+});
+
+test("checkbox and authorized immutable pre-merge commands are both required",()=>{
+  const c={id:1,user:{login:"maintainer",type:"User"},body:"/authorize-production "+B,
+    created_at:"2026-01-01",updated_at:"2026-01-01"};
+  const permissions={maintainer:"maintain",outsider:"write"};
+  assert.equal(releaseOptIn("- [ ] Deploy to production after merge"),false);
+  assert.equal(releaseOptIn("- [x] Deploy to production after merge"),true);
+  assert.equal(releaseCommand([],B,"2026-01-02",permissions),false);
+  assert.equal(releaseCommand([c],B,"2026-01-02",permissions),true);
+  for(const changed of [{user:{login:"outsider",type:"User"}},{updated_at:"2026-01-03"},
+    {created_at:"2026-01-03",updated_at:"2026-01-03"},{body:"/authorize-production "+A}])
+    assert.equal(releaseCommand([{...c,...changed}],B,"2026-01-02",permissions),false);
+  assert.equal(releaseCommand([c,{...c,id:2,body:"/cancel-production "+B}],B,"2026-01-02",permissions),false);
+  const bot={...c,user:{login:"release-bot[bot]",type:"Bot"}};
+  assert.equal(releaseCommand([bot],B,"2026-01-02",permissions),false);
+  assert.equal(releaseCommand([bot],B,"2026-01-02",permissions,["release-bot[bot]"]),true);
+  const head=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
+  assert.equal(newerOnMaster(".",head,head),false);
 });
 test("only explicit trusted repository refs and immutable SHAs are accepted",()=>{
   assert.equal(trustedRef(LEGACY_REF),LEGACY_REF);

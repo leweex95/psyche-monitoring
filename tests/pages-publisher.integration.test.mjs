@@ -88,5 +88,41 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     assert.throws(()=>plan("production"));
     state.noCI=false;state.unapproved=master;write("state.json",state);
     assert.throws(()=>plan("production"));
+    // Merge events opt in independently of the editable PR description.
+    state.unapproved=null;state.noReview=false;state.noCI=false;
+    git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","third");
+    const third=git("rev-parse","HEAD");
+    state.autoSha=third;
+    const comment=(login,body,id=1)=>({id,user:{login,type:"User"},body,
+      created_at:"2026-01-01T00:00:00Z",updated_at:"2026-01-01T00:00:00Z"});
+    const command="/authorize-production "+"c".repeat(40);
+    state.comments=[comment("maintainer",command)];write("state.json",state);
+    const event={action:"closed",pull_request:{number:51,merged_at:"2026-01-02T00:00:00Z",
+      merge_commit_sha:third,head:{sha:"c".repeat(40)},base:{ref:"master",repo:{full_name:"leweex95/psyche-monitoring"}},
+      body:"- [ ] Deploy to production after merge"}};
+    const auto={EVENT_NAME:"pull_request_target",GITHUB_EVENT_NAME:"pull_request_target",GITHUB_EVENT_PATH:path.join(dir,"event.json")};
+    write("event.json",event);
+    assert.equal(plan("production",auto).skip,true);
+    event.pull_request.body="- [x] Deploy to production after merge";write("event.json",event);
+    state.comments=[comment("outsider",command)];write("state.json",state);
+    assert.equal(plan("production",auto).skip,true);
+    state.comments=[{...comment("maintainer",command),updated_at:"2026-01-01T01:00:00Z"}];write("state.json",state);
+    assert.equal(plan("production",auto).skip,true);
+    state.comments=[comment("maintainer",command)];state.noCI=true;write("state.json",state);
+    assert.throws(()=>plan("production",auto));
+    state.noCI=false;write("state.json",state);
+    const automatic=plan("production",auto);
+    assert.equal(automatic.production,third);assert.equal(automatic.development.sha,B);
+    assemble();
+    state.comments.push(comment("maintainer","/cancel-production "+"c".repeat(40),2));write("state.json",state);
+    assert.throws(()=>invoke("begin",auto));
+    state.comments=[comment("maintainer",command)];write("state.json",state);
+    invoke("begin",auto);
+    assert.throws(()=>plan("production",auto)); // interrupted deployment blocks further releases
+    publish(8);
+    // A delayed merge event cannot move production backwards.
+    event.pull_request.merge_commit_sha=master;state.autoSha=master;write("event.json",event);
+    const after=read("state.json");after.autoSha=master;write("state.json",after);
+    assert.equal(plan("production",auto).skip,true);
   } finally {rmSync(dir,{recursive:true,force:true});}
 });
