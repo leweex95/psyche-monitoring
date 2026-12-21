@@ -22,6 +22,32 @@ export function firstParent(history, sha) {
   if (!commits.includes(sha)) throw Error("Production SHA is not on the first-parent master history");
   return sha;
 }
+// GitHub reports the base-branch tip in merge_commit_sha for merge, squash
+// and rebase merges. The caller also checks first-parent membership.
+export function requireMergedPull(p,sha,repo) {
+  if(!p?.merged_at || p.base?.ref!=="master" || p.base?.repo?.full_name!==repo ||
+     p.merge_commit_sha!==sha || !SHA.test(p.head?.sha??"")) throw Error("Not a merged master PR tip");
+  return p;
+}
+export function requireApproval(reviews,head,author) {
+  const latest=new Map();
+  for(const r of reviews) {
+    if(!r.user?.login || !["APPROVED","CHANGES_REQUESTED","DISMISSED"].includes(r.state))continue;
+    latest.set(r.user.login.toLowerCase(),r);
+  }
+  if([...latest.values()].some(r=>r.state==="CHANGES_REQUESTED")) throw Error("Changes requested on merged PR");
+  const approvals=[...latest.values()].filter(r=>r.state==="APPROVED" && r.commit_id===head &&
+    r.user.login.toLowerCase()!==author?.toLowerCase());
+  if(!approvals.length)throw Error("No independent approval for PR head");
+  return approvals;
+}
+export function requireVerifiedCheck(checks,run,head,repo) {
+  if(!checks.some(c=>c.name==="verify" && c.head_sha===head && c.status==="completed" &&
+    c.conclusion==="success" && c.app?.slug==="github-actions" &&
+    c.details_url?.startsWith(`https://github.com/${repo}/actions/runs/${run.id}/job/`)) ||
+    run.path!==".github/workflows/ci.yml" || run.event!=="pull_request" || run.head_sha!==head ||
+    run.conclusion!=="success")throw Error("PR head lacks successful dashboard CI");
+}
 export function selectPins(mode, previous, master, selected) {
   requireSha(master);
   if (mode === "initialize") {
@@ -57,9 +83,19 @@ export function assertUnchanged(previousId, current) {
 export function requireMasterRules(rules) {
   const review=rules.find(r=>r.type==="pull_request" && r.parameters?.required_approving_review_count>=1);
   const checks=rules.some(r=>r.type==="required_status_checks" &&
+    r.parameters?.strict_required_status_checks_policy===true &&
     r.parameters?.required_status_checks?.some(c=>c.context==="verify"));
   if(!review || !checks || !rules.some(r=>r.type==="non_fast_forward") || !rules.some(r=>r.type==="deletion"))
     throw Error("Master requires active ruleset protection for PR review, verify, force pushes and deletion");
+}
+export function requirePublishingSettings(environment,policies,legacy,pages) {
+  if(!environment?.deployment_branch_policy?.custom_branch_policies ||
+     environment.deployment_branch_policy.protected_branches || policies?.total_count!==1 ||
+     policies.branch_policies?.length!==1 || policies.branch_policies[0].name!=="master" ||
+     policies.branch_policies[0].type!=="branch")throw Error("github-pages must allow only the master branch");
+  if(!(legacy?.absent===true || ["disabled_manually","disabled_inactivity"].includes(legacy?.state)))
+    throw Error("Disable the legacy development Pages publisher first");
+  if(pages?.build_type!=="workflow")throw Error("Pages must use GitHub Actions");
 }
 export function validateCandidate(c) {
   requireSha(c.production); requireSha(c.development?.sha);
@@ -67,10 +103,16 @@ export function validateCandidate(c) {
   validateEvidence(c.evidence, c.development.sha);
   validateFiles(c.devFiles);
   if(!/^[0-9]+$/.test(c.devBuildRun ?? "")) throw Error("Invalid development artifact run");
+  if(!/^[0-9]+$/.test(c.devArtifact ?? "")) throw Error("Invalid development artifact ID");
   validateFiles(c.prodFiles,"production");
   if(!/^[0-9]+$/.test(c.prodBuildRun ?? "")) throw Error("Invalid production artifact run");
+  if(!/^[0-9]+$/.test(c.prodArtifact ?? "")) throw Error("Invalid production artifact ID");
   if (Buffer.byteLength(JSON.stringify(c)) > 60000) throw Error("Release journal payload exceeds safe size");
   return c;
+}
+export function releaseContents(c) {
+  return {production:c.production,development:c.development,evidence:c.evidence,
+    prodFiles:c.prodFiles,devFiles:c.devFiles};
 }
 export function validateFiles(files,environment="development") {
   if(!files || typeof files !== "object" || Array.isArray(files) || !files["index.html"] ||

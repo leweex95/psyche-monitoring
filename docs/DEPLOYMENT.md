@@ -31,21 +31,35 @@ isolated hosted preview requires a separately approved origin with no monitor
 CORS authorization or production credentials. Keep the existing exact origin
 and loopback checks unchanged. Do not add preview origins to the monitor.
 
-The publisher checks the active master ruleset for at least one PR approval,
-the verify status check, and restrictions on force pushes and deletion. It
-requires production commits to be merge commits of merged PRs targeting master
-and on its first-parent history. Historical direct pushes cannot be selected
-for rollback.
+The publisher checks active master rules for at least one PR approval,
+strict up-to-date `verify` status checks, and restrictions on force pushes and
+deletion. It requires the SHA to be on master’s first-parent history and to
+match GitHub’s merged PR tip. GitHub reports that tip for merge, squash and
+rebase merges. The publisher also checks for an independent approval of the
+PR head from a current repository writer and successful pull-request CI from
+`.github/workflows/ci.yml`. These checks run during planning and again before
+publishing. Direct pushes and unreviewed historical PRs cannot be selected.
 Repository administrators must configure and review the ruleset, including
 bypass permissions, and restrict the github-pages environment to master.
-The workflow check cannot establish whether an administrator has bypass rights.
+The workflow check cannot establish whether an administrator has bypass rights
+or inspect the environment’s deployment restrictions. Review those settings
+in GitHub before activation. Require review of workflow changes and disable
+unneeded bypasses. The rules endpoint only returns active rulesets, so legacy
+branch protection alone does not satisfy this preflight.
+
+At the corrective review, master had no active ruleset, PR #52 had no
+recorded approvals, and the Pages environment permitted the legacy branch.
+Initialization against that exact master therefore fails closed. A reviewed,
+CI-passing PR #51 merged under the configured rules provides the first eligible
+production tip. A squash merge is supported. Keep the approval check intact.
 Use protected branches and require the latest CI result before merging.
 
 ## State and release operations
 
 The GitHub deployment environment psyche-pages-release-journal holds release
-records with both source SHAs, file hashes, benchmark evidence and artifact run
-IDs. A record is created before Pages deployment and marked successful only
+records with both source SHAs, file hashes, benchmark evidence and immutable
+artifact IDs and run IDs. Each operation has a unique run-and-attempt release ID.
+A record is created before Pages deployment and marked successful only
 after the public manifest and files on both paths match. The Pages artifact
 contains release.json with public pin metadata. Do not delete the journal or
 manually publish Pages. Workflow-wide concurrency serializes planning through
@@ -54,11 +68,13 @@ verification. A changed journal or unfinished release stops a normal publication
 A production change builds the new approved master commit and restores the
 selected development bytes. A development change restores the exact production
 bytes. Restoration verifies every file against the journal, first from Pages and
-then from the original Actions artifact if Pages is unavailable. Each successful
-publication refreshes artifact retention. If both copies are unavailable or fail
-hash checks, publication stops. Restore the original verified artifact from an
-operator-controlled backup before retrying. Actions artifacts expire, so retain
-a backup before extended periods of inactivity.
+then from the recorded Actions artifact ID if Pages is unavailable. Each
+successful publication uploads fresh artifacts. If both copies are unavailable
+or fail hash checks, publication stops. Actions artifacts expire. Operators
+should retain verified copies and journal metadata before extended inactivity.
+There is no automatic backup import. If both copies are lost, recovery requires
+an operator-reviewed restoration of the original bytes with the recorded hashes
+through a separately reviewed workflow change. Do not bypass hash checks.
 
 Run Publish monitoring environments from Actions with the workflow ref set to
 master. The operations are
@@ -70,8 +86,9 @@ master. The operations are
 - rollback-production takes prod_sha, a full SHA on first-parent master history.
 - initialize creates the first journal entry using master and the pinned legacy
   development SHA. It is accepted only when no journal exists.
-- recover republishes the latest journal entry and verifies both paths. Use it
-  after an interrupted deployment or if the hosted site drifted.
+- recover republishes the latest candidate as a new journal entry and verifies
+  both paths. Use it after an interrupted deployment or if the hosted site drifted.
+  The prior record remains available for audit.
 - recover-previous restores the last successful entry if the latest release is
   unfinished and the candidate should be abandoned. It requires a prior success.
 
@@ -95,13 +112,13 @@ settings.
 
 1. Review PR #51 and its required CI, including the release tests and browser
    tests. Review PR #48 separately and leave it open.
-2. Configure an active master branch ruleset requiring PR review, the verify
-   check, no force pushes and no deletion. Disable bypasses as appropriate.
-   Restrict github-pages to master. Confirm Pages uses GitHub Actions.
-3. Before merging, freeze legacy deployments and disable the legacy Deploy
-   workflow development preview workflow in Actions. Disabling it prevents
-   pushes to the retained legacy branch from publishing its old workflow.
-   Wait for any in-flight Pages deployment to finish. Do not delete the branch.
+2. Configure an active master branch ruleset requiring PR review, the strict
+   up-to-date verify check, no force pushes and no deletion. Disable bypasses
+   as appropriate. Confirm Pages uses GitHub Actions.
+3. Before merging, freeze legacy deployments and wait for in-flight Pages
+   deployments to finish. Disable the legacy Deploy workflow development preview
+   workflow in Actions. Remove the legacy branch policy from github-pages,
+   leaving only the master branch policy. Do not delete the branch.
 4. After the design review and successful CI, merge PR #51. The first push
    skips publication until initialization. Set the trusted ref variable if needed.
 5. Manually run initialize from master. Check the release manifest, both URLs,

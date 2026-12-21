@@ -5,12 +5,45 @@ import {tmpdir} from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {execFileSync} from "node:child_process";
-import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,assertJournalReady,assertUnchanged,validateEvidence,validateFiles,fileHashes,validateCandidate,publicManifest,requireMasterRules} from "../scripts/pages-release.mjs";
+import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,assertJournalReady,assertUnchanged,validateEvidence,validateFiles,fileHashes,validateCandidate,publicManifest,requireMasterRules,requireMergedPull,requireApproval,requireVerifiedCheck,requirePublishingSettings} from "../scripts/pages-release.mjs";
 
 const A="a".repeat(40),B="b".repeat(40),C="c".repeat(40);
 const initial={production:A,development:{ref:LEGACY_REF,sha:B}};
 const evidence={sha:B,url:"https://github.com/leweex95/psyche-monitoring/actions/runs/123",runs:[{status:"success"}]};
 const publisher=fileURLToPath(new URL("../scripts/pages-publisher.mjs",import.meta.url));
+
+test("Pages preflight rejects extra branches and competing publishers",()=>{
+  const env={deployment_branch_policy:{custom_branch_policies:true,protected_branches:false}};
+  const policies={total_count:1,branch_policies:[{name:"master",type:"branch"}]};
+  const legacy={state:"disabled_manually"},pages={build_type:"workflow"};
+  assert.doesNotThrow(()=>requirePublishingSettings(env,policies,legacy,pages));
+  assert.throws(()=>requirePublishingSettings(env,{...policies,total_count:2},legacy,pages));
+  assert.throws(()=>requirePublishingSettings(env,policies,{state:"active"},pages));
+  assert.throws(()=>requirePublishingSettings(env,policies,legacy,{build_type:"legacy"}));
+});
+
+test("GitHub merge, squash and rebase tips require independent current approval and CI",()=>{
+  const repo="leweex95/psyche-monitoring";
+  for(const method of ["merge","squash","rebase"]) {
+    const p={merged_at:"2026-01-01",base:{ref:"master",repo:{full_name:repo}},
+      merge_commit_sha:A,head:{sha:B},method};
+    assert.equal(requireMergedPull(p,A,repo),p);
+    assert.throws(()=>requireMergedPull(p,C,repo));
+  }
+  const approval={state:"APPROVED",commit_id:B,user:{login:"reviewer"}};
+  assert.equal(requireApproval([approval],B,"author").length,1);
+  assert.throws(()=>requireApproval([approval],C,"author"));
+  assert.throws(()=>requireApproval([approval],B,"reviewer"));
+  assert.throws(()=>requireApproval([approval,{...approval,state:"CHANGES_REQUESTED"}],B,"author"));
+  assert.throws(()=>requireApproval([approval,{...approval,state:"DISMISSED"}],B,"author"));
+  const check={name:"verify",head_sha:B,status:"completed",conclusion:"success",app:{slug:"github-actions"},
+    details_url:`https://github.com/${repo}/actions/runs/99/job/123`};
+  const run={id:99,path:".github/workflows/ci.yml",event:"pull_request",head_sha:B,conclusion:"success"};
+  assert.doesNotThrow(()=>requireVerifiedCheck([check],run,B,repo));
+  assert.throws(()=>requireVerifiedCheck([check],{...run,conclusion:"failure"},B,repo));
+  assert.throws(()=>requireVerifiedCheck([check],{...run,path:"other.yml"},B,repo));
+  assert.throws(()=>requireVerifiedCheck([{...check,head_sha:C}],run,B,repo));
+});
 test("production and development are independently pinned, including rollback",()=>{
   assert.deepEqual(selectPins("production",initial,C),{production:C,development:initial.development});
   assert.deepEqual(selectPins("development",initial,C,{ref:LEGACY_REF,sha:C}),{production:A,development:{ref:LEGACY_REF,sha:C}});
@@ -45,7 +78,7 @@ test("serialized requests reject stale plans and uncertain deployments until rec
 });
 test("publishing requires active master review and verification rules",()=>{
   const rules=[{type:"pull_request",parameters:{required_approving_review_count:1}},
-    {type:"required_status_checks",parameters:{required_status_checks:[{context:"verify"}]}},
+    {type:"required_status_checks",parameters:{strict_required_status_checks_policy:true,required_status_checks:[{context:"verify"}]}},
     {type:"non_fast_forward"},{type:"deletion"}];
   assert.doesNotThrow(()=>requireMasterRules(rules));
   for(let i=0;i<rules.length;i++)assert.throws(()=>requireMasterRules(rules.filter((_,j)=>i!==j)));
@@ -65,7 +98,7 @@ test("assembly preserves both paths, pinned evidence and production exclusions",
     assert.throws(()=>fileHashes(path.join(dir,"production"),"production"));
     rmSync(path.join(dir,"production/ai-model-benchmark"),{recursive:true});
     put("plan.json",JSON.stringify({...initial,evidence,devFiles:files,devBuildRun:"123",releaseId:"123-1",recoverId:null}));
-    execFileSync(process.execPath,[publisher,"assemble"],{cwd:dir,env:{...process.env,GITHUB_RUN_ID:"124"}});
+    execFileSync(process.execPath,[publisher,"assemble"],{cwd:dir,env:{...process.env,GITHUB_RUN_ID:"124",DEV_ARTIFACT_ID:"1",PROD_ARTIFACT_ID:"2"}});
     const candidate=JSON.parse(readFileSync(path.join(dir,"candidate.json"),"utf8"));
     assert.deepEqual(candidate.devFiles,files);
     assert.deepEqual(publicManifest(candidate),JSON.parse(readFileSync(path.join(dir,"site/release.json"),"utf8")));

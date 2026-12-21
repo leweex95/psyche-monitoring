@@ -8,12 +8,24 @@ globalThis.fetch=async (input,options={})=>{
   const url=new URL(input), s=read(), method=options.method??"GET";
   if(url.hostname==="api.github.com") {
     const p=url.pathname.replace("/repos/leweex95/psyche-monitoring","");
+    if(p==="/environments/github-pages")return json({deployment_branch_policy:{custom_branch_policies:true,protected_branches:false}});
+    if(p==="/environments/github-pages/deployment-branch-policies")return json({total_count:1,branch_policies:[{name:"master",type:"branch"}]});
+    if(p==="/actions/workflows/461664422")return json({state:s.legacyActive?"active":"disabled_manually"});
+    if(p==="/pages")return json({build_type:"workflow"});
     if(p==="/rules/branches/master")return json([{type:"pull_request",parameters:{required_approving_review_count:1}},
-      {type:"required_status_checks",parameters:{required_status_checks:[{context:"verify"}]}},
+      {type:"required_status_checks",parameters:{strict_required_status_checks_policy:true,required_status_checks:[{context:"verify"}]}},
       {type:"non_fast_forward"},{type:"deletion"}]);
     const pull=/^\/commits\/([a-f0-9]{40})\/pulls$/.exec(p);
     if(pull)return json(s.unapproved===pull[1]?[]:[{merged_at:"2026-01-01T00:00:00Z",
-      merge_commit_sha:pull[1],base:{ref:"master",repo:{full_name:"leweex95/psyche-monitoring"}}}]);
+      number:pull[1],merge_commit_sha:pull[1],base:{ref:"master",repo:{full_name:"leweex95/psyche-monitoring"}}}]);
+    if(/^\/pulls\/[a-f0-9]{40}$/.test(p))return json({number:p.split("/")[2],merged_at:"2026-01-01T00:00:00Z",merge_commit_sha:p.split("/")[2],
+      head:{sha:"c".repeat(40)},user:{login:"author"},base:{ref:"master",repo:{full_name:"leweex95/psyche-monitoring"}}});
+    if(/^\/pulls\/[a-f0-9]{40}\/reviews$/.test(p))return json(s.noReview?[]:[{state:"APPROVED",commit_id:"c".repeat(40),user:{login:"reviewer"}}]);
+    if(p==="/collaborators/reviewer/permission")return json({permission:"write"});
+    if(/^\/commits\/[a-f0-9]{40}\/check-runs$/.test(p))return json({total_count:1,check_runs:[{
+      id:10,name:"verify",head_sha:"c".repeat(40),status:"completed",conclusion:s.noCI?"failure":"success",
+      app:{slug:"github-actions"},details_url:"https://github.com/leweex95/psyche-monitoring/actions/runs/99/job/10"}]});
+    if(p==="/actions/runs/99")return json({id:99,path:".github/workflows/ci.yml",event:"pull_request",head_sha:"c".repeat(40),conclusion:"success"});
     if(p.startsWith("/git/ref/")) {
       const ref="refs/"+decodeURIComponent(p.slice("/git/ref/".length));
       return json({ref,object:{type:"commit",sha:s.refs[ref]}});

@@ -34,6 +34,9 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read
+      checks: read
+      pages: read
       deployments: read
       pull-requests: read
     outputs:
@@ -42,8 +45,10 @@ jobs:
       development: ${{ steps.pins.outputs.development }}
       refresh: ${{ steps.pins.outputs.refresh }}
       dev_run: ${{ steps.pins.outputs.dev_run }}
+      dev_artifact: ${{ steps.pins.outputs.dev_artifact }}
       prod_refresh: ${{ steps.pins.outputs.prod_refresh }}
       prod_run: ${{ steps.pins.outputs.prod_run }}
+      prod_artifact: ${{ steps.pins.outputs.prod_artifact }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -74,7 +79,7 @@ jobs:
       - id: pins
         if: steps.plan.outputs.ready == 'true'
         run: |
-          node -e 'const p=require("./plan.json"); console.log("production="+p.production+"\ndevelopment="+p.development.sha+"\nrefresh="+(!p.evidence)+"\ndev_run="+(p.devBuildRun||"")+"\nprod_refresh="+(!p.prodFiles)+"\nprod_run="+(p.prodBuildRun||""))' >> "$GITHUB_OUTPUT"
+          node -e 'const p=require("./plan.json"); console.log("production="+p.production+"\ndevelopment="+p.development.sha+"\nrefresh="+(!p.evidence)+"\ndev_run="+(p.devBuildRun||"")+"\ndev_artifact="+(p.devArtifact||"")+"\nprod_refresh="+(!p.prodFiles)+"\nprod_run="+(p.prodBuildRun||"")+"\nprod_artifact="+(p.prodArtifact||""))' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: steps.plan.outputs.ready == 'true'
         with:
@@ -89,6 +94,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      artifact: ${{ steps.upload_new.outputs.artifact-id || steps.upload_restored.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
         if: needs.plan.outputs.prod_refresh == 'true'
@@ -123,21 +130,23 @@ jobs:
         run: node tools/scripts/pages-publisher.mjs restore-production
       - name: Restore original production artifact
         if: needs.plan.outputs.prod_refresh == 'false' && steps.restore.outcome == 'failure'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
-          name: production-build
+          artifact-ids: ${{ needs.plan.outputs.prod_artifact }}
           path: production-dist
           run-id: ${{ needs.plan.outputs.prod_run }}
           github-token: ${{ github.token }}
       - if: needs.plan.outputs.prod_refresh == 'false'
         run: node tools/scripts/pages-publisher.mjs verify-production
       - uses: actions/upload-artifact@v4
+        id: upload_new
         if: needs.plan.outputs.prod_refresh == 'true'
         with:
           name: production-build
           path: source/dist/
           retention-days: 90
       - uses: actions/upload-artifact@v4
+        id: upload_restored
         if: needs.plan.outputs.prod_refresh == 'false'
         with:
           name: production-build
@@ -151,6 +160,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      artifact: ${{ steps.upload_new.outputs.artifact-id || steps.upload_restored.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
         if: needs.plan.outputs.refresh == 'true'
@@ -188,9 +199,9 @@ jobs:
         run: node tools/scripts/pages-publisher.mjs restore
       - name: Restore original build artifact
         if: needs.plan.outputs.refresh == 'false' && steps.restore.outcome == 'failure'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
-          name: development-build
+          artifact-ids: ${{ needs.plan.outputs.dev_artifact }}
           path: development-dist
           run-id: ${{ needs.plan.outputs.dev_run }}
           github-token: ${{ github.token }}
@@ -209,12 +220,14 @@ jobs:
           npx vite build --base=/psyche-monitoring/dev/
           grep -q '/psyche-monitoring/dev/assets/' dist/index.html
       - uses: actions/upload-artifact@v4
+        id: upload_new
         if: needs.plan.outputs.refresh == 'true'
         with:
           name: development-build
           path: source/dist/
           retention-days: 90
       - uses: actions/upload-artifact@v4
+        id: upload_restored
         if: needs.plan.outputs.refresh == 'false'
         with:
           name: development-build
@@ -247,6 +260,9 @@ jobs:
           name: development-build
           path: development
       - run: node tools/scripts/pages-publisher.mjs assemble
+        env:
+          DEV_ARTIFACT_ID: ${{ needs.development.outputs.artifact }}
+          PROD_ARTIFACT_ID: ${{ needs.production.outputs.artifact }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -264,8 +280,11 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      deployments: write
+      actions: read
+      checks: read
       pages: write
+      pull-requests: read
+      deployments: write
       id-token: write
     environment:
       name: github-pages
@@ -275,6 +294,12 @@ jobs:
         with:
           ref: ${{ github.workflow_sha }}
           path: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          path: history
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:

@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync,mkdirSync,cpSync,readdirSync,lstatSync,rmSync
 import path from "node:path";
 import {isDeepStrictEqual} from "node:util";
 import {createHash} from "node:crypto";
-import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,validateEvidence,validateCandidate,publicManifest,assertJournalReady,assertUnchanged,validateFiles,fileHashes,requireMasterRules} from "./pages-release.mjs";
+import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,validateEvidence,validateCandidate,publicManifest,assertJournalReady,assertUnchanged,validateFiles,fileHashes,requireMasterRules,requireMergedPull,requireApproval,requireVerifiedCheck,releaseContents,requirePublishingSettings} from "./pages-release.mjs";
 
 const env=process.env;
 const repo="leweex95/psyche-monitoring";
@@ -11,11 +11,12 @@ const apiBase="https://api.github.com/repos/"+repo;
 const live="https://leweex95.github.io/psyche-monitoring/release.json";
 const read=p=>JSON.parse(readFileSync(p,"utf8"));
 const write=(p,v)=>writeFileSync(p,JSON.stringify(v,null,2)+"\n");
-async function api(endpoint,body) {
+async function api(endpoint,body,allowMissing=false) {
   if(env.GITHUB_REPOSITORY!==repo || !env.GH_TOKEN) throw Error("Missing authorized repository context");
   const res=await fetch(apiBase+endpoint,{method:body?"POST":"GET",headers:{
     Authorization:"Bearer "+env.GH_TOKEN,Accept:"application/vnd.github+json",
     "X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});
+  if(allowMissing && res.status===404)return null;
   if(!res.ok) throw Error("GitHub API "+endpoint+" returned "+res.status);
   return res.json();
 }
@@ -56,10 +57,50 @@ async function resolveRef(ref,requested) {
 async function approvedMaster(sha) {
   firstParent("history",sha);
   const pulls=await api("/commits/"+sha+"/pulls");
-  if(!pulls.some(p=>p.merged_at && p.base?.ref==="master" &&
-      p.base?.repo?.full_name===repo && p.merge_commit_sha===sha))
-    throw Error("Production SHA must be the merge commit of a PR targeting master");
+  const pull=pulls.find(p=>p.merged_at && p.base?.ref==="master" && p.base?.repo?.full_name===repo && p.merge_commit_sha===sha);
+  if(!pull)throw Error("Production SHA must be the merge tip of a PR targeting master");
+  const p=requireMergedPull(await api("/pulls/"+pull.number),sha,repo);
+  const reviews=[];
+  for(let page=1;page<=10;page++) {
+    const batch=await api(`/pulls/${p.number}/reviews?per_page=100&page=${page}`);
+    reviews.push(...batch);
+    if(batch.length<100)break;
+    if(page===10)throw Error("Review history exceeds validation limit");
+  }
+  const approvals=requireApproval(reviews,p.head.sha,p.user.login);
+  let authorized=false;
+  for(const review of approvals) {
+    const permission=await api("/collaborators/"+encodeURIComponent(review.user.login)+"/permission");
+    if(["write","admin"].includes(permission.permission))authorized=true;
+  }
+  if(!authorized)throw Error("No approval from a repository writer");
+  const checks=await api("/commits/"+p.head.sha+"/check-runs?per_page=100");
+  if(checks.total_count>100)throw Error("Too many checks to validate safely");
+  const matching=checks.check_runs.filter(c=>c.name==="verify" && c.app?.slug==="github-actions" &&
+    c.details_url?.startsWith("https://github.com/"+repo+"/actions/runs/"));
+  let found=false;
+  for(const check of matching.sort((a,b)=>b.id-a.id)) {
+    const id=check.details_url.match(/\/actions\/runs\/(\d+)\/job\//)?.[1];
+    if(!id)continue;
+    const run=await api("/actions/runs/"+id);
+    if(run.path!==".github/workflows/ci.yml" || run.event!=="pull_request")continue;
+    requireVerifiedCheck([check],run,p.head.sha,repo);
+    found=true;break;
+  }
+  if(!found)throw Error("PR head lacks successful dashboard CI");
   return sha;
+}
+async function preflight() {
+  requireMasterRules(await api("/rules/branches/master?per_page=100"));
+  let legacy=await api("/actions/workflows/461664422",undefined,true);
+  if(!legacy) {
+    const file=await api("/contents/.github/workflows/deploy-dev-preview.yml?ref=master",undefined,true);
+    if(file)throw Error("Legacy workflow state could not be verified");
+    legacy={absent:true};
+  }
+  requirePublishingSettings(await api("/environments/github-pages"),
+    await api("/environments/github-pages/deployment-branch-policies?per_page=100"),
+    legacy,await api("/pages"));
 }
 async function liveMatches(candidate,attempts=1) {
   for(let i=0;i<attempts;i++) {
@@ -85,7 +126,7 @@ async function publishedFilesMatch(files,prefix) {
 async function plan() {
   const mode=env.EVENT_NAME==="push"?"production":env.RELEASE_MODE;
   if(env.GITHUB_REF!=="refs/heads/master") throw Error("Publisher must run from master");
-  requireMasterRules(await api("/rules/branches/master"));
+  await preflight();
   const previous=await latest();
   assertJournalReady(previous,mode);
   if(!previous && env.EVENT_NAME==="push") {
@@ -95,10 +136,11 @@ async function plan() {
   if(mode==="recover") {
     if(!previous)throw Error("No journal entry to recover");
     const c=previous.candidate;
+    await approvedMaster(c.production);
     return {production:c.production,development:c.development,evidence:c.evidence,
       devFiles:c.devFiles,devBuildRun:c.devBuildRun,
       prodFiles:c.prodFiles,prodBuildRun:c.prodBuildRun,
-      releaseId:c.releaseId,previousId:previous.id,recoverId:previous.id};
+      releaseId:env.GITHUB_RUN_ID+"-"+env.GITHUB_RUN_ATTEMPT,previousId:previous.id,recoverId:previous.id};
   }
   if(mode==="recover-previous") {
     if(previous.success)throw Error("Latest release is already successful");
@@ -142,8 +184,8 @@ function assemble() {
   const prodFiles=fileHashes("production","production");
   if(p.prodFiles && !isDeepStrictEqual(prodFiles,p.prodFiles))throw Error("Pinned production build changed");
   const c=validateCandidate({production:p.production,development:p.development,releaseId:p.releaseId,evidence,
-    devFiles,devBuildRun:p.recoverId?p.devBuildRun:env.GITHUB_RUN_ID,
-    prodFiles,prodBuildRun:p.recoverId?p.prodBuildRun:env.GITHUB_RUN_ID});
+    devFiles,devBuildRun:env.GITHUB_RUN_ID,devArtifact:env.DEV_ARTIFACT_ID,
+    prodFiles,prodBuildRun:env.GITHUB_RUN_ID,prodArtifact:env.PROD_ARTIFACT_ID});
   if(!existsSync("production/index.html")||!existsSync("development/index.html"))throw Error("Missing environment entry point");
   if(existsSync("production/dev")||existsSync("production/release.json"))throw Error("Reserved production path");
   copyTree("production","site");
@@ -172,15 +214,16 @@ async function restore(production=false) {
   }
 }
 async function begin() {
-  requireMasterRules(await api("/rules/branches/master"));
+  await preflight();
   const c=validateCandidate(read("candidate.json")), p=read("plan.json");
+  await approvedMaster(c.production);
   const current=await latest();
   assertUnchanged(p.previousId,current);
   if(p.recoverId) {
-    if(!isDeepStrictEqual(current.candidate,c))throw Error("Recovery candidate changed");
-    return current.id;
+    if(current?.id!==p.recoverId || !isDeepStrictEqual(releaseContents(current.candidate),releaseContents(c)))
+      throw Error("Recovery candidate changed");
   }
-  if(current && !current.success && !p.recoverPrevious)throw Error("Unfinished release");
+  if(current && !current.success && !p.recoverPrevious && !p.recoverId)throw Error("Unfinished release");
   const d=await api("/deployments",{ref:c.production,task:"psyche-pages-release",auto_merge:false,
     required_contexts:[],environment,description:"Pages release "+c.releaseId,transient_environment:false,payload:c});
   return d.id;

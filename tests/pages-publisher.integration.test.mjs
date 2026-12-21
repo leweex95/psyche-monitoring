@@ -20,6 +20,7 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
   const invoke=(command,extra={})=>execFileSync(process.execPath,["--import",mock,publisher,command],{cwd:dir,stdio:"pipe",
     env:{...process.env,GITHUB_REPOSITORY:"leweex95/psyche-monitoring",GITHUB_REF:"refs/heads/master",
       GH_TOKEN:"mock",GITHUB_RUN_ID:String(run),GITHUB_RUN_ATTEMPT:"1",GITHUB_OUTPUT:output,
+      DEV_ARTIFACT_ID:"1001",PROD_ARTIFACT_ID:"1002",
       MOCK_PAGES_STATE:stateFile,MASTER_SHA:master,EVENT_NAME:"workflow_dispatch",
       TRUSTED_DEV_REFS:JSON.stringify([LEGACY_REF,ref]),...extra}});
   function plan(mode,extra={}) {run++;invoke("plan",{RELEASE_MODE:mode,...extra});return read("plan.json");}
@@ -63,13 +64,21 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     assemble();begin();
     assert.throws(()=>plan("development",{DEV_REF:ref}));
     const recovery=plan("recover");assert.equal(recovery.production,master);assert.equal(recovery.recoverId,3);
-    assemble();begin();publish(3);
+    assemble();begin();publish(4);
     const rollback=plan("rollback-production",{PROD_SHA:first});assert.equal(rollback.production,first);assert.equal(rollback.development.sha,B);
     assemble();begin();
     const previous=plan("recover-previous");assert.equal(previous.production,master);assert.equal(previous.development.sha,B);
-    assemble();begin();publish(5);
+    assemble();begin();publish(6);
+    const recoverLive=plan("recover");assert.equal(recoverLive.recoverId,6);
+    assert.notEqual(recoverLive.releaseId,read("state.json").deployments[5].payload.releaseId);
+    assemble();begin();publish(7);
+    assert.equal(read("state.json").deployments[5].statuses[0].state,"success");
     assert.throws(()=>plan("development",{DEV_REF:"refs/heads/untrusted"}));
-    const state=read("state.json");state.unapproved=master;write("state.json",state);
+    const state=read("state.json");state.noReview=true;write("state.json",state);
+    assert.throws(()=>plan("production"));
+    state.noReview=false;state.noCI=true;write("state.json",state);
+    assert.throws(()=>plan("production"));
+    state.noCI=false;state.unapproved=master;write("state.json",state);
     assert.throws(()=>plan("production"));
   } finally {rmSync(dir,{recursive:true,force:true});}
 });
