@@ -38,10 +38,7 @@ export function WorkflowControlPanel({client,snapshot,connected,onHistory,onRun,
  },[client,connected]);
  const now=Date.now();
  const rows=useMemo(()=>buildWorkflowControlRows(connected?(snapshot?.workflows??[]):(snapshot?.workflows??[]).map(w=>({...w,latest:null})),executions??[],finops,Date.now(),range*DAY),[snapshot,connected,executions,finops,range]);
- const hasProvider=rows.some(r=>r.kind==="provider"&&!r.readOnly);
- const archived=hasProvider?(snapshot?.workflows??[]).filter(w=>!w.managed&&!w.active&&/\bProvider Reliability Benchmark v2\b/i.test(w.name)):[];
- const archivedIds=new Set(archived.map(w=>w.id));
- const matching=rows.filter(r=>!archivedIds.has(r.id)).filter(r=>(filter==="all"||r.health.latest===filter)&&(trigger==="all"||r.schedule.triggerKind===trigger)
+ const matching=rows.filter(r=>!(r.readOnly&&!r.published&&/\bProvider Reliability Benchmark v2\b/i.test(r.name))).filter(r=>(filter==="all"||r.health.latest===filter)&&(trigger==="all"||r.schedule.triggerKind===trigger)
   &&[r.displayName,r.name,r.purpose,r.definitionHash??""].some(s=>s.toLowerCase().includes(query.trim().toLowerCase())));
  const selected=rows.find(r=>r.id===inspected);
  function toggle(id:string){setChecked(old=>{const next=new Set(old);if(next.has(id))next.delete(id);else next.add(id);return next})}
@@ -59,7 +56,7 @@ export function WorkflowControlPanel({client,snapshot,connected,onHistory,onRun,
    </div>
    {!!selectedIds.length&&<div className="batch-toolbar" role="status"><strong>{selectedIds.length} selected</strong><button className="secondary" onClick={()=>setChecked(new Set())}>Clear</button><button className="primary" disabled={selectedIds.some(id=>!!batchBlockReason(id))} title={selectedIds.map(id=>batchBlockReason(id)).find(Boolean)??undefined} onClick={()=>onBatch(selectedIds)}>Run selected</button>{selectedIds.some(id=>!!batchBlockReason(id))&&<span className="muted small">{selectedIds.map(id=>batchBlockReason(id)).find(Boolean)}</span>}</div>}
    {matching.length?<WorkflowControlTable rows={matching} selectedId={inspected} checked={checked} onOpen={r=>setInspected(r.id)} onRun={onRun} onToggle={toggle} onToggleAll={toggleAll} runBlockReason={runBlockReason} batchBlockReason={batchBlockReason} canConfigure={id=>!!snapshot?.workflows.some(w=>w.id===id&&w.active&&w.managed&&w.kind)}/>:<p className="direct-empty muted">{connected?"No workflows match.":"Workflow discovery is unavailable."}</p>}
-   {!!archived.length&&<details className="legacy-workflows"><summary>Archived provider benchmark references ({archived.length})</summary><p className="muted small">Inactive legacy definitions remain available for historical review.</p>{archived.map(w=><p key={w.id}><a className="text-button" href={endpoint+"/workflow/"+encodeURIComponent(w.id)} target="_blank" rel="noreferrer">{w.name} ↗</a></p>)}</details>}
+
    {connected&&matching.some(r=>r.category==="Providers")&&<Suspense fallback={<p className="muted">Loading provider chart…</p>}><ProviderReliabilityChart client={client} workflowId={snapshot?.workflows.find(w=>w.kind==="provider-daily")?.id??null} endpoint={endpoint}/></Suspense>}
    <p className="muted small">{matching.length} of {rows.length} workflows · Select all applies to available workflows in the current view.</p>
   </div>
