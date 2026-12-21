@@ -73,6 +73,10 @@ from production. Development retains verified n8n synthetic evidence and its
 original Actions run link. No private telemetry or credentials belong in either
 artifact.
 
+GitHub may report the removed legacy workflow as deleted after the migration
+merge. Preflight accepts that state only after confirming its file is absent
+from master. A present file or an active legacy publisher blocks publication.
+
 GitHub Pages has one site origin for these paths. A path is not a security
 boundary. Only explicitly trusted repository branches may be selected for shared
 development. That code has the same browser origin as production and can attempt

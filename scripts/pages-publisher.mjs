@@ -118,7 +118,7 @@ async function authorizedMerge() {
 async function preflight() {
   requireMasterRules(await api("/rules/branches/master?per_page=100"));
   let legacy=await api("/actions/workflows/461664422",undefined,true);
-  if(!legacy) {
+  if(!legacy || legacy.state==="deleted") {
     const file=await api("/contents/.github/workflows/deploy-dev-preview.yml?ref=master",undefined,true);
     if(file)throw Error("Legacy workflow state could not be verified");
     legacy={absent:true};

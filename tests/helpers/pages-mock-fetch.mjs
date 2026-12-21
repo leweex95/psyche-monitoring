@@ -10,7 +10,9 @@ globalThis.fetch=async (input,options={})=>{
     const p=url.pathname.replace("/repos/leweex95/psyche-monitoring","");
     if(p==="/environments/github-pages")return json({deployment_branch_policy:{custom_branch_policies:true,protected_branches:false}});
     if(p==="/environments/github-pages/deployment-branch-policies")return json({total_count:1,branch_policies:[{name:"master",type:"branch"}]});
-    if(p==="/actions/workflows/461664422")return json({state:s.legacyActive?"active":"disabled_manually"});
+    if(p==="/actions/workflows/461664422")return json({state:s.legacyActive?"active":s.legacyDeleted?"deleted":"disabled_manually"});
+    if(p==="/contents/.github/workflows/deploy-dev-preview.yml")
+      return s.legacyFilePresent?json({type:"file"}):json({message:"Not Found"},404);
     if(p==="/pages")return json({build_type:"workflow"});
     if(p==="/pulls/51")return json({number:51,merged_at:"2026-01-02T00:00:00Z",
       merge_commit_sha:s.autoSha,head:{sha:"c".repeat(40)},user:{login:"author"},
