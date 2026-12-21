@@ -28,7 +28,7 @@ export function WorkflowBatchDialog({client,workflows,onClose,onFinished}:{clien
     if(stop.current){log("Stopped before the next dispatch.");break}
     const label=workflowLabel(w).name,plan=standardPlan(w,scope);
     const before=await client.state();
-    if(!plan||!workflowLaunchAvailable(before,w,true,false)||isBrowserWorkflow(w)&&browserAdmissionBlocked(before))throw Error(label+" is no longer available.");
+    if(!plan||w.scope_supported!==true||!workflowLaunchAvailable(before,w,true,false)||isBrowserWorkflow(w)&&browserAdmissionBlocked(before))throw Error(label+" requires an available, upgraded verification workflow.");
     if(before.workflows.some(x=>x.managed&&x.latest&&["new","running","waiting"].includes(x.latest.status)))throw Error("Another workflow is active.");
     const prior=new Set(before.launches.filter(l=>l.workflow_id===w.id).map(l=>l.created_ms));
     setProgress("Submitting "+label);

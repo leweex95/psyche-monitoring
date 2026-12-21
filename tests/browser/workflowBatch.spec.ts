@@ -4,9 +4,9 @@ test("select all queues available workflows and exposes provider limitations",as
  test.setTimeout(90000);
  const launches:{workflow_id:string;mode:string;created_ms:number;status:string;execution_id:string}[]=[];
  const workflows=[
-  {id:"a",name:"Safety · Managed",kind:"safety",active:true,managed:true,schedule:false,latest:null},
-  {id:"b",name:"Retrieval · Managed",kind:"retrieval",active:true,managed:true,schedule:false,latest:null},
-  {id:"c",name:"Conversation · Managed",kind:"eval-conversation",active:true,managed:true,schedule:false,latest:null},
+  {id:"a",name:"Safety · Managed",kind:"safety",active:true,managed:true,scope_supported:true,schedule:false,latest:null},
+  {id:"b",name:"Retrieval · Managed",kind:"retrieval",active:true,managed:true,scope_supported:true,schedule:false,latest:null},
+  {id:"c",name:"Conversation · Managed",kind:"eval-conversation",active:true,managed:true,scope_supported:true,schedule:false,latest:null},
   {id:"d",name:"My workflow",kind:null,active:false,managed:false,schedule:false,latest:null}
  ];
  await page.route("http://127.0.0.1:8765/**",async route=>{

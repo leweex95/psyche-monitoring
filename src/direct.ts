@@ -9,10 +9,10 @@ import {monitoringApiOrigin} from "./origin.ts";
 import {DAILY_MODEL_SUITES,isModelKind,parseModelEvaluation,type ModelKind,type ModelEvaluation} from "./modelEvaluation.ts";
 
 export type DataKind="fixture"|"offline_evaluation"|"live";
-export type WorkflowKind="provider"|"provider-daily"|"safety"|"retrieval"|"safety-live"|ModelKind;
+export type WorkflowKind="provider"|"provider-daily"|"health-daily"|"safety"|"retrieval"|"safety-live"|ModelKind;
 export interface Execution {workflow_fingerprint?:string|null;id:string;workflow_id:string;status:string;trigger:string;started_ms:number|null;stopped_ms:number|null;data_kind:DataKind|null;decision:string|null;output_available:boolean}
 export interface WorkflowVersion {fingerprint:string;first_seen_ms:number;last_seen_ms:number}
-export interface Workflow {fingerprint?:string|null;versions?:WorkflowVersion[];id:string;name:string;active:boolean;kind:WorkflowKind|null;managed:boolean;schedule:boolean;latest:Execution|null}
+export interface Workflow {fingerprint?:string|null;versions?:WorkflowVersion[];scope_supported?:boolean;id:string;name:string;active:boolean;kind:WorkflowKind|null;managed:boolean;schedule:boolean;latest:Execution|null}
 export interface AlertEvidence {kind:string;message:string;evidence_id:string|null;status:"open"|"acknowledged"|"resolved"|"unavailable";acknowledged_ms:number|null;resolved_ms:number|null}
 export interface Alert extends Execution {alert:AlertEvidence}
 export interface Launch {workflow_id:string;mode:string;created_ms:number;status:string;execution_id:string|null}
@@ -22,7 +22,7 @@ export interface Snapshot {browser_session_lock:"present"|"none_observed"|"unava
 export function workflowLaunchAvailable(snapshot:Snapshot|null,workflow:Workflow,connected:boolean,busy:boolean):boolean{
  if(!connected||busy||!snapshot?.connected)return false;
  const current=snapshot.workflows.find(w=>w.id===workflow.id);
- return !!current&&current.active&&current.managed&&current.kind===workflow.kind;
+ return !!current&&current.active&&current.managed&&current.kind===workflow.kind&&current.kind!=="health-daily";
 }
 export interface OperationsData {schema_version:1;connected:boolean;last_sync_ms:number|null;discovery_limited:boolean;history_limit:number;history_at_capacity:boolean;executions:Execution[];daily_acceptance?:DailyAcceptance|null}
 export interface DailyAcceptance {window_start_ms:number;window_end_ms:number;last_sync_ms:number|null;discovery_complete:boolean;completed_suites:number;expected_suites:number;completed_suite_cases:number;expected_cases:number;decision:"pass"|"not_verified";suites:{suite:string;expected_cases:number;workflow_id:string|null;scheduled_executions:string[];status:string}[]}
@@ -79,14 +79,14 @@ function parseBrowserLease(v:unknown):BrowserLease|null{
 }
 export function parseSnapshot(v:unknown):Snapshot{
  const o=obj(v);const endpoint=str(o.endpoint);require(/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(endpoint),"Invalid loopback endpoint");
- const workflows=arr(o.workflows,500).map(v=>{const w=obj(v);const kind=optional(w.kind);require(kind===null||kind==="provider"||kind==="provider-daily"||kind==="safety"||kind==="retrieval"||kind==="safety-live"||isModelKind(kind),"Invalid workflow type");
+ const workflows=arr(o.workflows,500).map(v=>{const w=obj(v);const kind=optional(w.kind);require(kind===null||kind==="provider"||kind==="provider-daily"||kind==="health-daily"||kind==="safety"||kind==="retrieval"||kind==="safety-live"||isModelKind(kind),"Invalid workflow type");
  const latest=w.latest===null?null:execution(w.latest);
  const versions=w.versions===undefined?[]:arr(w.versions,10000).map(v=>{
   const r=obj(v),digest=fingerprint(r.fingerprint),first=time(r.first_seen_ms),last=time(r.last_seen_ms);
   require(digest!==null&&first!==null&&last!==null&&last>=first,"Invalid workflow version");
   return {fingerprint:digest!,first_seen_ms:first!,last_seen_ms:last!};
  });
- const result:Workflow={fingerprint:fingerprint(w.fingerprint),versions,id:id(w.id),name:str(w.name),active:bool(w.active),kind:kind as WorkflowKind|null,managed:bool(w.managed),schedule:bool(w.schedule),latest:latest?.data_kind==="fixture"?null:latest};
+ const result:Workflow={fingerprint:fingerprint(w.fingerprint),versions,scope_supported:w.scope_supported===true,id:id(w.id),name:str(w.name),active:bool(w.active),kind:kind as WorkflowKind|null,managed:bool(w.managed),schedule:bool(w.schedule),latest:latest?.data_kind==="fixture"?null:latest};
  require(!result.latest||result.latest.workflow_id===result.id,"Latest execution mismatch");return result});
  require(new Set(workflows.map(w=>w.id)).size===workflows.length,"Duplicate workflow");
  const launches=arr(o.launches,50).map(v=>{const l=obj(v);return {workflow_id:id(l.workflow_id),mode:str(l.mode),created_ms:time(l.created_ms)!,status:str(l.status),execution_id:l.execution_id===null?null:eid(l.execution_id)}});

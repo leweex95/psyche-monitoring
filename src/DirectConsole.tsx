@@ -80,11 +80,13 @@ function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClos
   <div className="dialog-actions"><button className="primary" disabled={!approved||busy||!liveEnabled||browserBlocked||!dispatchAvailable} onClick={()=>onRun({mode:"provider-daily",authorized:true})}>Run checks</button></div>
  </section></div>;
  const unsupported=browser&&provider==="deepseek";
- const canRun=!busy&&dispatchAvailable&&!unsupported&&(!browser||!browserBlocked&&approved)&&(!pilot||liveEnabled&&approved&&quote?.allowed===true);
+ const scopeRequired=workflow.kind==="safety"||workflow.kind==="retrieval"||browser;
+ const canRun=!busy&&dispatchAvailable&&!unsupported&&(!scopeRequired||workflow.scope_supported===true)&&(!browser||!browserBlocked&&approved)&&(!pilot||liveEnabled&&approved&&quote?.allowed===true);
  return <div className="dialog-overlay" role="presentation"><section className="direct-dialog" role="dialog" aria-modal="true" aria-label="Run workflow">
   <div className="trace-title"><div><span className="eyebrow">Run configuration</span><h2>{workflowLabel(workflow).name}</h2></div><button className="secondary" disabled={busy} onClick={onClose}>Close</button></div>
   <div className="dialog-content">
    <VerificationScopeSelect scope={scope} disabled={busy} onChange={next=>{setScope(next);setApproved(false);setQuote(null);setQuoteError("")}}/>
+   {scopeRequired&&workflow.scope_supported!==true&&<p role="alert" className="direct-notice">This workflow needs the bounded verification backend and n8n graph upgrade before it can run.</p>}
    {!dispatchAvailable&&<p role="alert" className="direct-notice">Workflow dispatch unavailable. Reconnect or wait for current workflow state.</p>}
    {browserBlocked&&<p role="alert" className="direct-notice">TextGenHub browser admission is blocked. Review the local session before running.</p>}
    {(browser||pilot)&&<fieldset><legend>LLM input</legend>
