@@ -11,8 +11,17 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: production
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: production
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/workflow-control-dev
+          path: development
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -23,9 +32,18 @@ jobs:
       - run: npm run test:browser
       - name: Exclude synthetic workflow from production assets
         run: rm -rf dist/ai-model-benchmark
+      - name: Build development preview
+        working-directory: development
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          npx vite build --base=/psyche-monitoring/dev/
+          grep -q '/psyche-monitoring/dev/assets/' dist/index.html
+      - name: Preserve development preview in Pages artifact
+        run: cp -a ../development/dist dist/dev
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: production/dist
   deploy:
     needs: build
     runs-on: ubuntu-24.04
