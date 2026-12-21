@@ -50,7 +50,11 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     git("init","-b","master");
     git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","first");
     master=git("rev-parse","HEAD");const first=master;
-    write("state.json",{refs:{[LEGACY_REF]:LEGACY_SHA,[ref]:B},deployments:[]});
+    const initial={refs:{[LEGACY_REF]:LEGACY_SHA,[ref]:B},deployments:[],legacyDeleted:true,legacyFilePresent:true};
+    write("state.json",initial);
+    assert.throws(()=>plan("initialize")); // deleted state alone is insufficient
+    initial.legacyFilePresent=false;
+    write("state.json",initial);
     plan("initialize");assemble();begin();publish(1);
     git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","second");
     master=git("rev-parse","HEAD");
