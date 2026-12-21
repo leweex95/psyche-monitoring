@@ -156,3 +156,10 @@
 @media(max-width:760px){.direct-sidebar nav[aria-label="Product navigation"]{display:flex;gap:5px}.direct-header-tools .connection-card{width:auto}}
 
 table[aria-label="Evaluation results"] td .text-button+.text-button{margin-left:10px}
+
+.group-help-button{display:inline-flex;align-items:center;justify-content:center;background:none;border:0;padding:5px;color:var(--muted);cursor:help;flex-shrink:0;border-radius:5px}
+.group-help-button:hover,.group-help-button:focus-visible{color:var(--accent)}
+.group-tooltip{position:fixed;z-index:10000;width:min(245px,calc(100vw - 16px));padding:10px 12px;border:1px solid #40516a;border-radius:8px;background:#182638;color:#eef5ff;box-shadow:0 6px 20px #0005;font-size:12px;font-weight:500;line-height:1.5;pointer-events:none;text-align:left}
+.group-select{min-height:32px;padding:4px 8px;cursor:pointer}
+.group-select:has(input:disabled){opacity:.5;cursor:not-allowed}
+.group-select input{width:16px;height:16px;cursor:inherit}
