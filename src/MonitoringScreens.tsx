@@ -116,7 +116,6 @@ export function ProductOverview({client,snapshot,connected,onOpen,onIncidents}:{
    })}
    <article className="metric executive-card"><span className="eyebrow">Estimated spend</span><strong className="performance-value">{usd(spend)}</strong>
     <p className="card-description">{spend===null?"No priced live runs available in this period.":"Estimated cost of "+costs.length+" priced live runs in this period."}</p>
-    <button className="text-button" onClick={onEconomics}>View unit economics →</button>
    </article>
   </div>
   <WorkflowHealthOverview snapshot={snapshot} connected={connected} onOpen={onOpen}/>

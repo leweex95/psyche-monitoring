@@ -1,0 +1,214 @@
+import {readFileSync,writeFileSync,mkdirSync,cpSync,readdirSync,lstatSync,rmSync,existsSync} from "node:fs";
+import path from "node:path";
+import {isDeepStrictEqual} from "node:util";
+import {createHash} from "node:crypto";
+import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,validateEvidence,validateCandidate,publicManifest,assertJournalReady,assertUnchanged,validateFiles,fileHashes,requireMasterRules} from "./pages-release.mjs";
+
+const env=process.env;
+const repo="leweex95/psyche-monitoring";
+const environment="psyche-pages-release-journal";
+const apiBase="https://api.github.com/repos/"+repo;
+const live="https://leweex95.github.io/psyche-monitoring/release.json";
+const read=p=>JSON.parse(readFileSync(p,"utf8"));
+const write=(p,v)=>writeFileSync(p,JSON.stringify(v,null,2)+"\n");
+async function api(endpoint,body) {
+  if(env.GITHUB_REPOSITORY!==repo || !env.GH_TOKEN) throw Error("Missing authorized repository context");
+  const res=await fetch(apiBase+endpoint,{method:body?"POST":"GET",headers:{
+    Authorization:"Bearer "+env.GH_TOKEN,Accept:"application/vnd.github+json",
+    "X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});
+  if(!res.ok) throw Error("GitHub API "+endpoint+" returned "+res.status);
+  return res.json();
+}
+async function latest() {
+  const rows=await api("/deployments?environment="+environment+"&per_page=1");
+  if(!rows.length)return null;
+  const d=rows[0], statuses=await api("/deployments/"+d.id+"/statuses?per_page=1");
+  const payload=typeof d.payload==="string"?JSON.parse(d.payload):d.payload;
+  return {id:d.id,success:statuses[0]?.state==="success",candidate:validateCandidate(payload)};
+}
+async function lastSuccessful() {
+  for(let page=1;page<=10;page++) {
+    const rows=await api("/deployments?environment="+environment+"&per_page=100&page="+page);
+    for(const d of rows) {
+      const statuses=await api("/deployments/"+d.id+"/statuses?per_page=1");
+      if(statuses[0]?.state==="success") {
+        const c=typeof d.payload==="string"?JSON.parse(d.payload):d.payload;
+        return validateCandidate(c);
+      }
+    }
+    if(rows.length<100)break;
+  }
+  throw Error("No successful release to restore");
+}
+async function resolveRef(ref,requested) {
+  trustedRef(ref,env.TRUSTED_DEV_REFS);
+  const suffix=ref.slice("refs/".length).split("/").map(encodeURIComponent).join("/");
+  const result=await api("/git/ref/"+suffix);
+  if(result.ref!==ref || result.object?.type!=="commit") throw Error("Invalid repository branch");
+  const tip=requireSha(result.object.sha);
+  const sha=requested?requireSha(requested):tip;
+  if(sha!==tip) {
+    const compare=await api("/compare/"+sha+"..."+tip);
+    if(compare.status!=="ahead" && compare.status!=="identical") throw Error("Development SHA is not reachable from trusted branch");
+  }
+  return {ref,sha};
+}
+async function liveMatches(candidate,attempts=1) {
+  for(let i=0;i<attempts;i++) {
+    try {
+      const r=await fetch(live+"?release="+encodeURIComponent(candidate.releaseId)+"&check="+Date.now(),{cache:"no-store"});
+      if(r.ok && isDeepStrictEqual(await r.json(),publicManifest(candidate)))return true;
+    } catch {}
+    if(i+1<attempts)await new Promise(r=>setTimeout(r,10000));
+  }
+  return false;
+}
+async function publishedFilesMatch(files,prefix) {
+  try {
+    const checks=await Promise.all(Object.entries(files).map(async ([name,hash])=>{
+      const url="https://leweex95.github.io/psyche-monitoring/"+prefix+name.split("/").map(encodeURIComponent).join("/");
+      const response=await fetch(url+"?verify="+Date.now(),{cache:"no-store"});
+      if(!response.ok)return false;
+      return createHash("sha256").update(Buffer.from(await response.arrayBuffer())).digest("hex")===hash;
+    }));
+    return checks.every(Boolean);
+  } catch {return false;}
+}
+async function plan() {
+  const mode=env.EVENT_NAME==="push"?"production":env.RELEASE_MODE;
+  if(env.GITHUB_REF!=="refs/heads/master") throw Error("Publisher must run from master");
+  requireMasterRules(await api("/rules/branches/master"));
+  const previous=await latest();
+  assertJournalReady(previous,mode);
+  if(!previous && env.EVENT_NAME==="push") {
+    console.log("Release journal not initialized. Run initialize after reviewing the deployment design.");
+    return {skip:true};
+  }
+  if(mode==="recover") {
+    if(!previous)throw Error("No journal entry to recover");
+    const c=previous.candidate;
+    return {production:c.production,development:c.development,evidence:c.evidence,
+      devFiles:c.devFiles,devBuildRun:c.devBuildRun,
+      prodFiles:c.prodFiles,prodBuildRun:c.prodBuildRun,
+      releaseId:c.releaseId,previousId:previous.id,recoverId:previous.id};
+  }
+  if(mode==="recover-previous") {
+    if(previous.success)throw Error("Latest release is already successful");
+    const c=await lastSuccessful();
+    firstParent("history",c.production);
+    return {production:c.production,development:c.development,evidence:c.evidence,
+      devFiles:c.devFiles,devBuildRun:c.devBuildRun,
+      prodFiles:c.prodFiles,prodBuildRun:c.prodBuildRun,
+      releaseId:env.GITHUB_RUN_ID+"-"+env.GITHUB_RUN_ATTEMPT,previousId:previous.id,recoverPrevious:true};
+  }
+  if(previous && !previous.success) throw Error("Unfinished release journal. Run recover before publishing.");
+  if(previous && !await liveMatches(previous.candidate,4)) throw Error("Published site differs from journal. Run recover.");
+  const master=firstParent("history",env.MASTER_SHA);
+  let selected;
+  if(mode==="initialize") selected=await resolveRef(LEGACY_REF,LEGACY_SHA);
+  if(mode==="development") selected=await resolveRef(env.DEV_REF,env.DEV_SHA||undefined);
+  if(mode==="rollback-production") selected={sha:firstParent("history",env.PROD_SHA)};
+  const pins=selectPins(mode,previous?.candidate,master,selected);
+  const evidence=previous?.candidate.development.sha===pins.development.sha?previous.candidate.evidence:null;
+  const sameProduction=previous?.candidate.production===pins.production;
+  return {production:pins.production,development:pins.development,evidence,
+    devFiles:evidence?previous.candidate.devFiles:null,devBuildRun:evidence?previous.candidate.devBuildRun:null,
+    prodFiles:sameProduction?previous.candidate.prodFiles:null,prodBuildRun:sameProduction?previous.candidate.prodBuildRun:null,
+    releaseId:env.GITHUB_RUN_ID+"-"+env.GITHUB_RUN_ATTEMPT,previousId:previous?.id??null,recoverId:null};
+}
+function copyTree(from,to) {
+  const st=lstatSync(from);
+  if(st.isSymbolicLink())throw Error("Symlinks are forbidden in Pages artifacts");
+  if(st.isDirectory()) {
+    mkdirSync(to,{recursive:true});
+    for(const f of readdirSync(from))copyTree(path.join(from,f),path.join(to,f));
+  } else if(st.isFile()) cpSync(from,to);
+  else throw Error("Unexpected artifact file");
+}
+function assemble() {
+  const p=read("plan.json");
+  const evidence=validateEvidence(read("development/ai-model-benchmark/run.json"),p.development.sha);
+  if(p.evidence && !isDeepStrictEqual(evidence,p.evidence))throw Error("Pinned benchmark evidence changed");
+  const devFiles=fileHashes("development");
+  if(p.devFiles && !isDeepStrictEqual(devFiles,p.devFiles))throw Error("Pinned development build changed");
+  const prodFiles=fileHashes("production","production");
+  if(p.prodFiles && !isDeepStrictEqual(prodFiles,p.prodFiles))throw Error("Pinned production build changed");
+  const c=validateCandidate({production:p.production,development:p.development,releaseId:p.releaseId,evidence,
+    devFiles,devBuildRun:p.recoverId?p.devBuildRun:env.GITHUB_RUN_ID,
+    prodFiles,prodBuildRun:p.recoverId?p.prodBuildRun:env.GITHUB_RUN_ID});
+  if(!existsSync("production/index.html")||!existsSync("development/index.html"))throw Error("Missing environment entry point");
+  if(existsSync("production/dev")||existsSync("production/release.json"))throw Error("Reserved production path");
+  copyTree("production","site");
+  rmSync("site/ai-model-benchmark",{recursive:true,force:true});
+  copyTree("development","site/dev");
+  write("site/release.json",publicManifest(c));
+  write("candidate.json",c);
+}
+async function restore(production=false) {
+  const p=read("plan.json"), files=validateFiles(production?p.prodFiles:p.devFiles,production?"production":"development");
+  const downloaded=[];
+  for(const [name,hash] of Object.entries(files)) {
+    const url="https://leweex95.github.io/psyche-monitoring/"+(production?"":"dev/")+name.split("/").map(encodeURIComponent).join("/");
+    const response=await fetch(url+"?verify="+Date.now(),{cache:"no-store"});
+    if(!response.ok)throw Error("Cannot restore "+name);
+    const bytes=Buffer.from(await response.arrayBuffer());
+    if(createHash("sha256").update(bytes).digest("hex")!==hash)throw Error("Published file changed: "+name);
+    downloaded.push([name,bytes]);
+  }
+  const root=production?"production-dist":"development-dist";
+  mkdirSync(root,{recursive:true});
+  for(const [name,bytes] of downloaded) {
+    const dest=path.join(root,name);
+    mkdirSync(path.dirname(dest),{recursive:true});
+    writeFileSync(dest,bytes);
+  }
+}
+async function begin() {
+  requireMasterRules(await api("/rules/branches/master"));
+  const c=validateCandidate(read("candidate.json")), p=read("plan.json");
+  const current=await latest();
+  assertUnchanged(p.previousId,current);
+  if(p.recoverId) {
+    if(!isDeepStrictEqual(current.candidate,c))throw Error("Recovery candidate changed");
+    return current.id;
+  }
+  if(current && !current.success && !p.recoverPrevious)throw Error("Unfinished release");
+  const d=await api("/deployments",{ref:c.production,task:"psyche-pages-release",auto_merge:false,
+    required_contexts:[],environment,description:"Pages release "+c.releaseId,transient_environment:false,payload:c});
+  return d.id;
+}
+async function finish() {
+  const current=await latest();
+  if(!current || String(current.id)!==env.JOURNAL_ID)throw Error("Journal entry changed");
+  let verified=false;
+  for(let i=0;i<40;i++) {
+    if(await liveMatches(current.candidate) &&
+       await publishedFilesMatch(current.candidate.prodFiles,"") &&
+       await publishedFilesMatch(current.candidate.devFiles,"dev/")) {verified=true;break;}
+    await new Promise(r=>setTimeout(r,10000));
+  }
+  if(!verified)throw Error("Pages verification timed out; run recover");
+  await api("/deployments/"+current.id+"/statuses",{state:"success",auto_inactive:false,
+    description:"Both Pages paths verified",environment_url:"https://leweex95.github.io/psyche-monitoring/"});
+}
+const command=process.argv[2];
+if(command==="plan") {
+  const p=await plan();
+  write("plan.json",p);
+  if(env.GITHUB_OUTPUT)writeFileSync(env.GITHUB_OUTPUT,"ready="+(!p.skip)+"\n",{flag:"a"});
+}
+else if(command==="assemble")assemble();
+else if(command==="restore")await restore();
+else if(command==="restore-production")await restore(true);
+else if(command==="verify-production") {
+  if(!isDeepStrictEqual(fileHashes("production-dist","production"),validateFiles(read("plan.json").prodFiles,"production")))throw Error("Restored production hash mismatch");
+}
+else if(command==="verify-restored") {
+  if(!isDeepStrictEqual(fileHashes("development-dist"),validateFiles(read("plan.json").devFiles)))throw Error("Restored artifact hash mismatch");
+}
+else if(command==="begin") {
+  const id=await begin();
+  writeFileSync(env.GITHUB_OUTPUT,"id="+id+"\n",{flag:"a"});
+}
+else if(command==="finish")await finish();
+else throw Error("Unknown command");

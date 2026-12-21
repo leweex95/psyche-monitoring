@@ -1,0 +1,89 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,existsSync} from "node:fs";
+import {tmpdir} from "node:os";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+import {execFileSync} from "node:child_process";
+import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,assertJournalReady,assertUnchanged,validateEvidence,validateFiles,fileHashes,validateCandidate,publicManifest,requireMasterRules} from "../scripts/pages-release.mjs";
+
+const A="a".repeat(40),B="b".repeat(40),C="c".repeat(40);
+const initial={production:A,development:{ref:LEGACY_REF,sha:B}};
+const evidence={sha:B,url:"https://github.com/leweex95/psyche-monitoring/actions/runs/123",runs:[{status:"success"}]};
+const publisher=fileURLToPath(new URL("../scripts/pages-publisher.mjs",import.meta.url));
+test("production and development are independently pinned, including rollback",()=>{
+  assert.deepEqual(selectPins("production",initial,C),{production:C,development:initial.development});
+  assert.deepEqual(selectPins("development",initial,C,{ref:LEGACY_REF,sha:C}),{production:A,development:{ref:LEGACY_REF,sha:C}});
+  assert.deepEqual(selectPins("rollback-production",initial,C,{sha:B}),{...initial,production:B});
+  assert.deepEqual(selectPins("initialize",null,A,{ref:LEGACY_REF,sha:LEGACY_SHA}),
+    {production:A,development:{ref:LEGACY_REF,sha:LEGACY_SHA}});
+  assert.throws(()=>selectPins("initialize",initial,A,{sha:B}));
+  assert.throws(()=>selectPins("development",null,A,{sha:B}));
+});
+test("only explicit trusted repository refs and immutable SHAs are accepted",()=>{
+  assert.equal(trustedRef(LEGACY_REF),LEGACY_REF);
+  assert.throws(()=>trustedRef("refs/heads/feature/other"));
+  assert.equal(trustedRef("refs/heads/feature/other",'["refs/heads/feature/other"]'),"refs/heads/feature/other");
+  assert.throws(()=>trustedRef("refs/pull/1/head",'["refs/pull/1/head"]'));
+  for(const s of ["master","abc","a".repeat(39),"--help"])assert.throws(()=>requireSha(s));
+  const root=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
+  assert.equal(firstParent(".",root),root);
+  assert.throws(()=>firstParent(".",A));
+});
+test("serialized requests reject stale plans and uncertain deployments until recovery",()=>{
+  const committed={id:1,success:true},pending={id:2,success:false};
+  assert.doesNotThrow(()=>assertJournalReady(committed,"production"));
+  assert.throws(()=>assertJournalReady(pending,"development"));
+  assert.throws(()=>assertJournalReady(pending,"production"));
+  assert.doesNotThrow(()=>assertJournalReady(pending,"recover"));
+  assert.doesNotThrow(()=>assertJournalReady(pending,"recover-previous"));
+  assert.throws(()=>assertJournalReady(null,"recover"));
+  assert.doesNotThrow(()=>assertUnchanged(1,committed));
+  assert.throws(()=>assertUnchanged(1,pending));
+  assert.throws(()=>assertUnchanged(null,committed));
+  assert.doesNotThrow(()=>assertUnchanged(null,null));
+});
+test("publishing requires active master review and verification rules",()=>{
+  const rules=[{type:"pull_request",parameters:{required_approving_review_count:1}},
+    {type:"required_status_checks",parameters:{required_status_checks:[{context:"verify"}]}},
+    {type:"non_fast_forward"},{type:"deletion"}];
+  assert.doesNotThrow(()=>requireMasterRules(rules));
+  for(let i=0;i<rules.length;i++)assert.throws(()=>requireMasterRules(rules.filter((_,j)=>i!==j)));
+  assert.throws(()=>requireMasterRules([{...rules[0],parameters:{required_approving_review_count:0}},...rules.slice(1)]));
+});
+test("assembly preserves both paths, pinned evidence and production exclusions",()=>{
+  const dir=mkdtempSync(path.join(tmpdir(),"psyche-pages-test-"));
+  function put(name,data){const f=path.join(dir,name);mkdirSync(path.dirname(f),{recursive:true});writeFileSync(f,data);}
+  try {
+    put("production/index.html",'<script src="/psyche-monitoring/assets/app.js"></script>');
+    put("production/assets/app.js","production");
+    put("production/ai-model-benchmark/workflow.json","excluded");
+    put("development/index.html",'<script src="/psyche-monitoring/dev/assets/app.js"></script>');
+    put("development/assets/app.js","development");
+    put("development/ai-model-benchmark/run.json",JSON.stringify(evidence));
+    const files=fileHashes(path.join(dir,"development"));
+    assert.throws(()=>fileHashes(path.join(dir,"production"),"production"));
+    rmSync(path.join(dir,"production/ai-model-benchmark"),{recursive:true});
+    put("plan.json",JSON.stringify({...initial,evidence,devFiles:files,devBuildRun:"123",releaseId:"123-1",recoverId:null}));
+    execFileSync(process.execPath,[publisher,"assemble"],{cwd:dir,env:{...process.env,GITHUB_RUN_ID:"124"}});
+    const candidate=JSON.parse(readFileSync(path.join(dir,"candidate.json"),"utf8"));
+    assert.deepEqual(candidate.devFiles,files);
+    assert.deepEqual(publicManifest(candidate),JSON.parse(readFileSync(path.join(dir,"site/release.json"),"utf8")));
+    assert.match(readFileSync(path.join(dir,"site/index.html"),"utf8"),/\/psyche-monitoring\/assets\//);
+    assert.match(readFileSync(path.join(dir,"site/dev/index.html"),"utf8"),/\/psyche-monitoring\/dev\/assets\//);
+    assert.equal(existsSync(path.join(dir,"site/ai-model-benchmark")),false);
+    assert.deepEqual(fileHashes(path.join(dir,"site/dev")),files);
+    put("development/assets/app.js","tampered");
+    assert.throws(()=>execFileSync(process.execPath,[publisher,"assemble"],{cwd:dir,stdio:"pipe"}));
+    assert.throws(()=>validateCandidate({...candidate,devBuildRun:"bad"}));
+  } finally {rmSync(dir,{recursive:true,force:true});}
+});
+test("rejects unverified evidence and unsafe artifact paths",()=>{
+  assert.deepEqual(validateEvidence(evidence,B),evidence);
+  assert.throws(()=>validateEvidence(evidence,A));
+  assert.throws(()=>validateEvidence({...evidence,runs:[{status:"error"}]},B));
+  assert.throws(()=>validateEvidence({...evidence,url:"https://evil.example"},B));
+  const base={"index.html":"a".repeat(64),"ai-model-benchmark/run.json":"b".repeat(64)};
+  assert.throws(()=>validateFiles({...base,"../escape":"c".repeat(64)}));
+  assert.throws(()=>validateFiles({...base,"/absolute":"c".repeat(64)}));
+});

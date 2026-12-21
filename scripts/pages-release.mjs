@@ -1,0 +1,98 @@
+import {execFileSync} from "node:child_process";
+import {createHash} from "node:crypto";
+import {readdirSync,lstatSync,readFileSync} from "node:fs";
+import path from "node:path";
+
+export const LEGACY_REF = "refs/heads/feature/workflow-control-dev";
+export const LEGACY_SHA = "bff21143b5f4d607beb2d2b75446889469d43f55";
+export const SHA = /^[a-f0-9]{40}$/;
+export function requireSha(value) {
+  if (!SHA.test(value ?? "")) throw Error("Expected a full immutable commit SHA");
+  return value;
+}
+export function trustedRef(ref, configured) {
+  const allowed = configured ? JSON.parse(configured) : [LEGACY_REF];
+  if (!Array.isArray(allowed) || !allowed.every(x => typeof x === "string" && x.startsWith("refs/heads/"))) throw Error("Invalid trusted ref configuration");
+  if (!ref.startsWith("refs/heads/") || !allowed.includes(ref)) throw Error("Development ref is not explicitly trusted");
+  return ref;
+}
+export function firstParent(history, sha) {
+  requireSha(sha);
+  const commits = execFileSync("git", ["-C", history, "rev-list", "--first-parent", "HEAD"], {encoding:"utf8"}).trim().split(/\r?\n/);
+  if (!commits.includes(sha)) throw Error("Production SHA is not on the first-parent master history");
+  return sha;
+}
+export function selectPins(mode, previous, master, selected) {
+  requireSha(master);
+  if (mode === "initialize") {
+    if (previous) throw Error("Release journal already exists");
+    return {production: master, development: {sha:requireSha(selected.sha), ref:selected.ref}};
+  }
+  if (!previous) throw Error("No release journal. Run initialize explicitly.");
+  if (mode === "production") return {...previous, production:master};
+  if (mode === "development") return {...previous, development:{sha:requireSha(selected.sha), ref:selected.ref}};
+  if (mode === "rollback-production") return {...previous, production:requireSha(selected.sha)};
+  throw Error("Unsupported release mode");
+}
+export function validateEvidence(evidence, sha) {
+  if (!evidence || evidence.sha !== sha || !Array.isArray(evidence.runs) || !evidence.runs.length ||
+      !evidence.runs.every(r => r.status === "success") ||
+      !/^https:\/\/github\.com\/leweex95\/psyche-monitoring\/actions\/runs\/[0-9]+$/.test(evidence.url ?? "")) throw Error("Invalid synthetic benchmark evidence");
+  return evidence;
+}
+export function publicManifest(candidate) {
+  return {version:1, releaseId:candidate.releaseId, production:candidate.production,
+    development:candidate.development};
+}
+export function assertJournalReady(previous, mode) {
+  if(mode === "recover" || mode === "recover-previous") {
+    if(!previous) throw Error("No journal entry to recover");
+    return;
+  }
+  if(previous && !previous.success) throw Error("Unfinished release journal. Run recover before publishing.");
+}
+export function assertUnchanged(previousId, current) {
+  if((current?.id ?? null) !== previousId) throw Error("Journal changed during build");
+}
+export function requireMasterRules(rules) {
+  const review=rules.find(r=>r.type==="pull_request" && r.parameters?.required_approving_review_count>=1);
+  const checks=rules.some(r=>r.type==="required_status_checks" &&
+    r.parameters?.required_status_checks?.some(c=>c.context==="verify"));
+  if(!review || !checks || !rules.some(r=>r.type==="non_fast_forward") || !rules.some(r=>r.type==="deletion"))
+    throw Error("Master requires active ruleset protection for PR review, verify, force pushes and deletion");
+}
+export function validateCandidate(c) {
+  requireSha(c.production); requireSha(c.development?.sha);
+  if (!/^refs\/heads\/[^\s]+$/.test(c.development?.ref ?? "") || !/^[0-9]+-[0-9]+$/.test(c.releaseId ?? "")) throw Error("Invalid release metadata");
+  validateEvidence(c.evidence, c.development.sha);
+  validateFiles(c.devFiles);
+  if(!/^[0-9]+$/.test(c.devBuildRun ?? "")) throw Error("Invalid development artifact run");
+  validateFiles(c.prodFiles,"production");
+  if(!/^[0-9]+$/.test(c.prodBuildRun ?? "")) throw Error("Invalid production artifact run");
+  if (Buffer.byteLength(JSON.stringify(c)) > 60000) throw Error("Release journal payload exceeds safe size");
+  return c;
+}
+export function validateFiles(files,environment="development") {
+  if(!files || typeof files !== "object" || Array.isArray(files) || !files["index.html"] ||
+     (environment==="development" && !files["ai-model-benchmark/run.json"])) throw Error("Invalid file manifest");
+  for(const [name,hash] of Object.entries(files)) {
+    if(!/^[A-Za-z0-9_.\/-]+$/.test(name) || name.split("/").some(s=>!s || s==="." || s==="..") ||
+       (environment==="production" && (name==="release.json" || name.startsWith("dev/") || name.startsWith("ai-model-benchmark/"))) ||
+       !/^[a-f0-9]{64}$/.test(hash)) throw Error("Invalid development file entry");
+  }
+  return files;
+}
+export function fileHashes(root,environment="development") {
+  const files={};
+  function walk(dir,relative="") {
+    for(const entry of readdirSync(dir).sort()) {
+      const name=relative?relative+"/"+entry:entry, full=path.join(dir,entry), st=lstatSync(full);
+      if(st.isSymbolicLink())throw Error("Symlink in development build");
+      if(st.isDirectory())walk(full,name);
+      else if(st.isFile())files[name]=createHash("sha256").update(readFileSync(full)).digest("hex");
+      else throw Error("Unexpected development file");
+    }
+  }
+  walk(root);
+  return validateFiles(files,environment);
+}

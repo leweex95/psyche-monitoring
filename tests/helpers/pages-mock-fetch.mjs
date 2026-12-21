@@ -1,0 +1,37 @@
+import {readFileSync,writeFileSync,existsSync} from "node:fs";
+import path from "node:path";
+const statePath=process.env.MOCK_PAGES_STATE;
+const read=()=>JSON.parse(readFileSync(statePath,"utf8"));
+const save=s=>writeFileSync(statePath,JSON.stringify(s));
+const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{"content-type":"application/json"}});
+globalThis.fetch=async (input,options={})=>{
+  const url=new URL(input), s=read(), method=options.method??"GET";
+  if(url.hostname==="api.github.com") {
+    const p=url.pathname.replace("/repos/leweex95/psyche-monitoring","");
+    if(p==="/rules/branches/master")return json([{type:"pull_request",parameters:{required_approving_review_count:1}},
+      {type:"required_status_checks",parameters:{required_status_checks:[{context:"verify"}]}},
+      {type:"non_fast_forward"},{type:"deletion"}]);
+    if(p.startsWith("/git/ref/")) {
+      const ref="refs/"+decodeURIComponent(p.slice("/git/ref/".length));
+      return json({ref,object:{type:"commit",sha:s.refs[ref]}});
+    }
+    if(p==="/deployments" && method==="GET")return json([...s.deployments].reverse());
+    if(p==="/deployments" && method==="POST") {
+      const d={id:s.deployments.length+1,payload:JSON.parse(options.body).payload,statuses:[]};
+      s.deployments.push(d);save(s);return json(d,201);
+    }
+    const match=/^\/deployments\/([0-9]+)\/statuses$/.exec(p);
+    if(match) {
+      const d=s.deployments.find(x=>x.id===Number(match[1]));
+      if(method==="POST"){d.statuses.unshift(JSON.parse(options.body));save(s);return json(d.statuses[0],201);}
+      return json(d.statuses);
+    }
+    throw Error("Unexpected API "+p);
+  }
+  if(url.hostname==="leweex95.github.io") {
+    const relative=decodeURIComponent(url.pathname.replace(/^\/psyche-monitoring\//,""))||"index.html";
+    const file=path.join(s.site??"missing",relative);
+    return existsSync(file)?new Response(readFileSync(file)):new Response("",{status:404});
+  }
+  throw Error("Unexpected URL "+url);
+};
