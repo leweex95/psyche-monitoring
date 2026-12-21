@@ -28,8 +28,9 @@ export function BenchmarkDevPreview(){
   <header><span className="bench-kicker">PSYCHE · DEVELOPMENT PREVIEW</span><h1>AI Model Benchmark</h1>
    <p>Compare model profiles on identical support-triage tasks and select a profile using quality, reliability, latency and estimated cost.</p>
    <div className="bench-actions"><a className="bench-primary" href={asset("workflow.json")} download="ai-model-benchmark.json">Download n8n workflow</a>
+    <a href="http://127.0.0.1:5689/workflow/PsycheBenchDev1" target="_blank" rel="noreferrer">Open local n8n editor ↗</a>
     {run&&<a href={run.url} target="_blank" rel="noreferrer">View / rerun n8n CI execution ↗</a>}</div>
-   <small>Synthetic portfolio demo · No provider calls · Development preview</small>
+   <small>Synthetic portfolio demo · No provider calls · Local editor requires the <a className="bench-help" href="https://github.com/leweex95/psyche-monitoring/blob/feature/workflow-control-dev/scripts/serve-benchmark-dev.py">dev launcher</a>.</small>
   </header>
   <section><h2>Workflow canvas</h2><p>Select a node to inspect its role and node type.</p>
    {error&&<p role="alert">{error}</p>}

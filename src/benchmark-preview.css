@@ -9,6 +9,7 @@
 .bench-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
 .bench-actions a{border:1px solid #355168;border-radius:8px;padding:9px 14px}
 .bench-actions .bench-primary{background:#39c69c;color:#08261e;font-weight:700}
+.bench-help{color:#6ce4bd;text-decoration:underline}
 .bench-canvas{margin-top:16px;background-color:#0b1420;background-image:radial-gradient(#324255 1px,transparent 1px);background-size:16px 16px;border:1px solid #293a4f;border-radius:10px;overflow:auto}
 .bench-canvas svg{width:100%;min-width:900px;display:block;padding:18px}
 .bench-edge{stroke:#6f8198;stroke-width:3;fill:none}
