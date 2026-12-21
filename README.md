@@ -1,12 +1,10 @@
 # Psyche Monitoring
 
-## Product governance workspace
+## Monitoring workspace
 
-The [development preview](https://leweex95.github.io/psyche-monitoring/dev/) provides a public, read-only decision walkthrough with four sections. It makes no requests to the private monitor. The authorized operator console remains available on the exact local origin `http://127.0.0.1:8765/psyche-monitoring/`.
+The [development dashboard](https://leweex95.github.io/psyche-monitoring/dev/) connects to the authorized local monitor on the operator's computer. The same console is available at `http://127.0.0.1:8765/psyche-monitoring/`. The hosted page requires the running local service for operational evidence. Private telemetry is not uploaded to Pages.
 
-The [M1 component mapping and verification](docs/M1-COMPONENT-MAP.md) describes the consolidated navigation, evidence boundaries, screenshots and tests. The existing benchmark demonstration remains available from Model Evaluation in the dev preview.
-
-Psyche provides a public product governance workspace and a private operator console. The public development workspace is read-only and makes no requests to the local monitor. Operational data stays on the loopback service. No prompts or conversations are retrieved.
+The four sections are Product Overview, Model Evaluation, Unit Economics and Operations. Connection and installation controls are under the settings icon. See the [M1 verification report](docs/M1-COMPONENT-MAP.md) for the component mapping, screenshots and acceptance evidence.
 
 ## Local development
 
@@ -38,7 +36,7 @@ powershell -ExecutionPolicy Bypass -File .\integrations\n8n\start.ps1
 powershell -ExecutionPolicy Bypass -File .\integrations\n8n\start-monitoring.ps1
 ```
 
-Open \`http://127.0.0.1:8765/psyche-monitoring/\` on the computer running the local monitor. Use the settings icon to connect the existing n8n API key. Windows protects the key with DPAPI. Use Connection & settings → Disconnect to remove the saved key. The public development preview is available without the monitor.
+Open \`http://127.0.0.1:8765/psyche-monitoring/\` on the computer running the local monitor. Use the settings icon to connect the existing n8n API key. Windows protects the key with DPAPI. Use Connection & settings → Disconnect to remove the saved key. The hosted development dashboard requires the authorized local monitor for live evidence.
 
 Install versioned managed workflows through the UI. The service creates separate copies and never overwrites unrelated workflows. The inventory includes provider reliability, degraded safety, live TextGenHub safety, local retrieval and nine model-evaluation workflows. The registered evaluation catalog distinguishes engine capabilities from available native adapters; an unavailable adapter is not executable.
 

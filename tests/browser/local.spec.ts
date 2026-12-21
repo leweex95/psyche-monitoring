@@ -74,8 +74,8 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  expect(posted).toBeNull();
  await page.getByRole("navigation",{name:"Product navigation"}).getByRole("button",{name:"Product Overview",exact:true}).click();
  await expect(page.getByRole("heading",{name:"Product Overview"})).toBeVisible();
- await page.getByText("Operational summary",{exact:true}).click();await expect(page.getByRole("heading",{name:"Recent failures"})).toBeVisible();
- await expect(page.getByRole("table",{name:"Pipeline activity"})).toHaveCount(0);
+ await expect(page.getByRole("heading",{name:"Performance summary"})).toBeVisible();
+ await expect(page.getByText("AI quality",{exact:true})).toBeVisible();
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
  await page.screenshot({path:info.outputPath("llmops-overview-dark.png"),fullPage:true});
  await page.getByRole("button",{name:"Switch to light theme"}).click();
@@ -101,7 +101,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByLabel("Status / provenance").selectOption("all");
  await page.getByRole("table",{name:"All execution history"}).getByRole("button",{name:"#42"}).click();
  await expect(page.getByRole("heading",{name:"Execution #42"})).toBeVisible();
- await page.getByRole("navigation",{name:"Product navigation"}).getByRole("button",{name:"Model Evaluation",exact:true}).click();await page.getByText("Evaluation registry and human review",{exact:true}).click();
+ await page.getByRole("navigation",{name:"Product navigation"}).getByRole("button",{name:"Model Evaluation",exact:true}).click();await page.getByRole("button",{name:"Evaluation tools"}).click();
  await expect(page.getByRole("table",{name:"Evaluation suite catalog"})).toBeVisible();
  await expect(page.getByText("Adapter not available",{exact:true})).toBeVisible();
  const registry=page.getByRole("table",{name:"Evaluation suite catalog"});
@@ -320,6 +320,13 @@ test("native model evaluation exposes real checkpoint, cost uncertainty and auth
  await expect(page.getByLabel("Historical review is on-demand only")).not.toBeChecked();
  await workflowType.selectOption("eval-longitudinal");
  await expect(page.getByLabel("Schedule daily TextGenHub evaluation at 03:00 (requires unattended host opt-in)")).toBeEnabled();
+ await page.getByRole("navigation",{name:"Product navigation"}).getByRole("button",{name:"Model Evaluation",exact:true}).click();
+ const results=page.getByRole("table",{name:"Evaluation results"});
+ await expect(results).toBeVisible();
+ await results.getByRole("button",{name:"Compare",exact:true}).click();
+ await page.getByLabel("Historical baseline").selectOption("45");
+ await expect(page.getByText("Candidate change: -0.1000 ratio")).toBeVisible();
+
 });
 
 test("controlled safety evidence is legible in light and dark themes",async({page},info)=>{

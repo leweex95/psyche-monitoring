@@ -37,7 +37,7 @@ export function WorkflowControlPanel({client,snapshot,connected,onHistory,onRun,
   void load();return()=>{stopped=true;clearTimeout(timer)};
  },[client,connected]);
  const now=Date.now();
- const rows=useMemo(()=>buildWorkflowControlRows(snapshot?.workflows??[],executions??[],finops,Date.now(),range*DAY),[snapshot,executions,finops,range]);
+ const rows=useMemo(()=>buildWorkflowControlRows(connected?(snapshot?.workflows??[]):(snapshot?.workflows??[]).map(w=>({...w,latest:null})),executions??[],finops,Date.now(),range*DAY),[snapshot,connected,executions,finops,range]);
  const matching=rows.filter(r=>(filter==="all"||r.health.latest===filter)&&(trigger==="all"||r.schedule.triggerKind===trigger)
   &&[r.displayName,r.name,r.purpose,r.definitionHash??""].some(s=>s.toLowerCase().includes(query.trim().toLowerCase())));
  const selected=rows.find(r=>r.id===inspected);

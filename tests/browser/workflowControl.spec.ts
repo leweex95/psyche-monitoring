@@ -31,7 +31,7 @@ test("workflow control triage, sorting and inspectors use local evidence",async(
  await expect(table.getByText("Other", {exact:true})).toBeVisible();
  await page.getByLabel("Group by purpose").uncheck();
  await expect(table.locator("tbody tr").first()).toContainText("Local memory retrieval");
- await expect(table.getByRole("row",{name:/Safety fallback/})).toContainText("Unavailable");
+ await expect(table.getByRole("row",{name:/Safety fallback/})).toContainText("Ready");
  await expect(table.getByRole("row",{name:/Unnamed workflow/})).toContainText("Purpose unavailable");
  await page.getByRole("button",{name:"Failed",exact:true}).click();
  await expect(table.locator("tbody tr")).toHaveCount(1);
@@ -69,7 +69,7 @@ test("workflow control triage, sorting and inspectors use local evidence",async(
  await table.getByRole("button",{name:"Safety fallback"}).click();
  await drawer.getByRole("button",{name:"Execution history"}).click();
  await expect(page.getByRole("heading",{name:"Execution history",exact:true})).toBeVisible();
- await page.getByRole("button",{name:"Back to operations"}).click();
+ await page.getByRole("button",{name:"Back to Operations"}).click();
  await expect(table).toBeVisible();
  await expect(page.getByRole("heading",{name:"Execution history",exact:true})).toHaveCount(0);
 });

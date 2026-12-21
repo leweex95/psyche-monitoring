@@ -1,35 +1,51 @@
-# M1 information architecture and evidence boundaries
+# M1 corrective verification
 
-## Audit and disposition
+## Scope
 
-The current dev entry has an access notice on the public site, a separate benchmark route, and a private console with seven navigation destinations plus settings. The console reads the local monitor through the versioned contracts in `direct.ts`. The benchmark preview reads the existing published CI demonstration assets. Production deployment remains tied to master.
+The monitoring console is restored at the authorized Pages and loopback origins. The development benchmark preview remains available at its existing route. No new release policy or evaluation contract is introduced.
 
-| Current surface | Target | Disposition |
-| --- | --- | --- |
-| OperationsOverview | Product Overview | Redesign around release evidence and separate infrastructure, execution and output quality. Retain the time filter and actionable execution links in Operations. |
-| EvaluationCatalog, ModelEvaluationOutput, safety and human review | Model Evaluation | Merge under evaluation evidence; retain suite registry, review tools and execution drill-downs. |
-| BenchmarkDevPreview, BenchmarkPortfolio | Model Evaluation | Retain the existing benchmark as a contextual case study and workflow resource. Its CI demonstration is explicitly synthetic. |
-| FinOpsPage, RunCost, BudgetSettings | Unit Economics | Retain cost history, estimates, coverage and budget controls. Add cost per successful task only where matched evidence supports it. |
-| WorkflowControlPanel, inspector, batch dialog | Operations | Retain inventory, launch authorization and inspection as contextual controls. |
-| GlobalOperations, execution history, WorkflowTrace | Operations | Merge execution search and diagnostics under a disclosure. Retain exact execution and definition provenance. |
-| Alerts | Product Overview and Operations | Surface actionable findings on overview; retain lifecycle controls in Operations. |
-| Connection, installation, theme | Settings | Move connection and installation behind the settings icon. Keep theme as a utility. |
-| Public access notice | Public product view | Replace with an offline, read-only product decision framework. No local API requests or operational data on public Pages. |
+## Component mapping
 
-## Source and limitations
+| Section | Retained and consolidated |
+| --- | --- |
+| Product Overview | Existing validated execution projections supply quality, safety and latency. FinOps supplies estimated spend. Each metric links to its source execution. Recorded workflow outcomes and unresolved alerts provide supporting context. |
+| Model Evaluation | One results table combines observed model, retrieval, safety and provider evidence. Existing compatibility checks support contextual model comparison. Execution inspection retains case metrics, baseline comparisons, provenance, native traces and cost details. Evaluation tools retain the registry and human reviews. Benchmark resources retain the existing workflow links. |
+| Unit Economics | Existing FinOps history supplies estimated spend, coverage and provider breakdown. Daily estimates have a visual summary and accessible values. Complete provider-probe evidence supports cost per successful probe. Task-level cost remains unavailable without matching evidence. Budget and tariff controls remain available. |
+| Operations | Workflow inventory, authorized run and batch dialogs, inspector and provider reliability remain in Workflows. Execution history and the existing daily audit are in Execution history. Alert acknowledgement and resolution are in Incidents. |
+| Settings | Existing connection, refresh, disconnect, installation, host opt-ins and browser admission information remain behind the settings icon. |
 
-Infrastructure connectivity comes from the monitor snapshot. Execution outcomes come from retained n8n history. Output quality requires validated evaluation metrics and their coverage. These are independent signals. Stale or missing data cannot pass a release gate. Private reports, prompts, credentials and conversations remain on the local service. Public content describes proposed decision criteria and links to existing public demonstration resources. CI fixtures are never imported into operational views.
+The rejected public educational workspace, manual worksheet and new release decision logic were removed. The duplicate workflow cost column was removed in favor of the existing inspector and FinOps views.
 
-The public view provides a decision walkthrough without a local service. Private views expose observed evidence when the monitor is available. Model identities and billing are only shown when supported by the source contract. A browser invocation does not establish a served model identity.
+## Screenshot evidence
+
+The following screenshots use authored, intercepted browser-test responses. They demonstrate connected and disconnected presentation without exposing private data or making provider calls. The before state is the functional pre-M1 source at commit bebcc14, mapped from Overview, Evaluations, FinOps and Workflows. The after state is the corrective console. Screenshots use the same desktop viewport.
+
+| Section | Before connected | After connected | Before disconnected | After disconnected |
+| --- | --- | --- | --- | --- |
+| Product Overview | [Before](screenshots/m1/before-connected-overview.png) | [After](screenshots/m1/after-connected-overview.png) | [Before](screenshots/m1/before-disconnected-overview.png) | [After](screenshots/m1/after-disconnected-overview.png) |
+| Model Evaluation | [Before](screenshots/m1/before-connected-evaluation.png) | [After](screenshots/m1/after-connected-evaluation.png) | [Before](screenshots/m1/before-disconnected-evaluation.png) | [After](screenshots/m1/after-disconnected-evaluation.png) |
+| Unit Economics | [Before](screenshots/m1/before-connected-economics.png) | [After](screenshots/m1/after-connected-economics.png) | [Before](screenshots/m1/before-disconnected-economics.png) | [After](screenshots/m1/after-disconnected-economics.png) |
+| Operations | [Before](screenshots/m1/before-connected-operations.png) | [After](screenshots/m1/after-connected-operations.png) | [Before](screenshots/m1/before-disconnected-operations.png) | [After](screenshots/m1/after-disconnected-operations.png) |
+
+The manual screenshot test requires the pre-M1 snapshot served on port 4174 and the current preview on port 4173. Set `M1_CAPTURE=1` when running `npm run test:browser -- m1Screenshots.spec.ts --workers=1`. Normal CI skips capture.
+
+## M1 acceptance assessment
+
+| Requirement | Assessment and evidence |
+| --- | --- |
+| 1. Hosted monitoring and authorized connectivity | Implemented through existing origin selection and DirectClient. Hosted browser regression checks the authorized route and unauthorized denial. |
+| 2. Four primary sections | Implemented in DirectConsole. Browser tests check navigation and responsive layout. |
+| 3. Remove educational and premature governance UI | Removed the rejected workspace, worksheet and decision module. |
+| 4. Actual data and controls | Existing validated outputs, FinOps and workflow controls supply the screens. Browser tests cover inspection and controls. |
+| 5. Component consolidation | Single evaluation results table, one financial summary, reduced workflow columns and contextual Operations views. |
+| 6. Visual hierarchy | Quality, safety, latency and spend lead the overview. Supporting trends and findings link to evidence. |
+| 7. Existing capabilities | Existing benchmark, evaluation, review, FinOps, launch, provider chart and trace paths remain accessible. Regression tests exercise these paths. |
+| 8. Deferred scope | No M2 contract, M3 release decision logic or M5 public portfolio introduced. |
 
 ## Verification
 
-The public screenshots show the before and after overview and the new evaluation view.
+Run `npm test`, `npm run build` and `npm run test:browser`. Browser tests use authored test-only responses. They do not establish live provider quality or production acceptance. The hosted development page must also be checked with the authorized local monitor after deployment.
 
-- [Before overview](screenshots/before-overview.png)
-- [After overview](screenshots/after-overview.png)
-- [After evaluation](screenshots/after-evaluation.png)
+The local verification completed with 38 unit tests and 14 browser tests passing, including the manual screenshot capture. The production build passed. Browser checks cover authorized hosted access, unauthorized origins, disconnected and mobile views, contextual comparison, cost evidence, workflow authorization, incidents and provider reliability.
 
-Run `npm test`, `npm run build` and `npm run test:browser` with the repository's existing dependencies. The browser suite covers the four sections, public network isolation, the decision worksheet, responsive layout, workflow inspection, authorization, cost evidence and the existing benchmark preview. The screenshot script uses the installed Chrome browser. Playwright can also use its installed Chromium or the `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` override.
-
-The public worksheet explains the proposed policy. Its selections remain in browser memory and do not approve a release. The private comparison requires matching evaluation contracts and complete metric coverage. Browser model identity and charges can remain unavailable. A release remains on hold when evidence cannot be linked across suites.
+Development deployment is restricted to the existing development branch. Master and production content remain unchanged.
