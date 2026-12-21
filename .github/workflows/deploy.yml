@@ -1,7 +1,5 @@
 name: Publish monitoring environments
 on:
-  push:
-    branches: [master]
   workflow_dispatch:
     inputs:
       mode:
@@ -18,7 +16,7 @@ on:
         required: false
         type: string
       prod_sha:
-        description: Full first-parent master SHA for production rollback
+        description: Full eligible master SHA for production, rollback-production or initialize
         required: false
         type: string
 permissions:
@@ -30,7 +28,7 @@ concurrency:
   queue: max
 jobs:
   plan:
-    if: github.ref == 'refs/heads/master'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -73,9 +71,7 @@ jobs:
           DEV_SHA: ${{ inputs.dev_sha }}
           PROD_SHA: ${{ inputs.prod_sha }}
           TRUSTED_DEV_REFS: ${{ vars.TRUSTED_DEV_REFS }}
-        run: |
-          export MASTER_SHA="$(git -C history rev-parse HEAD)"
-          node tools/scripts/pages-publisher.mjs plan
+        run: node tools/scripts/pages-publisher.mjs plan
       - id: pins
         if: steps.plan.outputs.ready == 'true'
         run: |

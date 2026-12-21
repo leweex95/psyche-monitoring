@@ -21,9 +21,9 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     env:{...process.env,GITHUB_REPOSITORY:"leweex95/psyche-monitoring",GITHUB_REF:"refs/heads/master",
       GH_TOKEN:"mock",GITHUB_RUN_ID:String(run),GITHUB_RUN_ATTEMPT:"1",GITHUB_OUTPUT:output,
       DEV_ARTIFACT_ID:"1001",PROD_ARTIFACT_ID:"1002",
-      MOCK_PAGES_STATE:stateFile,MASTER_SHA:master,EVENT_NAME:"workflow_dispatch",
+      MOCK_PAGES_STATE:stateFile,EVENT_NAME:"workflow_dispatch",
       TRUSTED_DEV_REFS:JSON.stringify([LEGACY_REF,ref]),...extra}});
-  function plan(mode,extra={}) {run++;invoke("plan",{RELEASE_MODE:mode,...extra});return read("plan.json");}
+  function plan(mode,extra={}) {run++;invoke("plan",{RELEASE_MODE:mode,PROD_SHA:master,...extra});return read("plan.json");}
   function put(name,content) {
     const f=path.join(dir,name);mkdirSync(path.dirname(f),{recursive:true});writeFileSync(f,content);
   }
@@ -54,6 +54,14 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     plan("initialize");assemble();begin();publish(1);
     git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","second");
     master=git("rev-parse","HEAD");
+    assert.throws(()=>plan("production",{EVENT_NAME:"push"}));
+    assert.throws(()=>plan("production",{PROD_SHA:""}));
+    assert.equal(read("state.json").deployments.length,1);
+    const mergedState=read("state.json");mergedState.unapproved=master;write("state.json",mergedState);
+    const independent=plan("development",{DEV_REF:ref,PROD_SHA:""});
+    assert.equal(independent.production,first);
+    assert.throws(()=>plan("production"));
+    mergedState.unapproved=null;write("state.json",mergedState);
     const prod=plan("production");assert.equal(prod.production,master);assert.equal(prod.development.sha,LEGACY_SHA);
     assemble();const stalePlan=read("plan.json"),staleCandidate=read("candidate.json");
     const dev=plan("development",{DEV_REF:ref});assert.equal(dev.production,first);assert.equal(dev.development.sha,B);

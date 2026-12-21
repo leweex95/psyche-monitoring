@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync,mkdirSync,cpSync,readdirSync,lstatSync,rmSync
 import path from "node:path";
 import {isDeepStrictEqual} from "node:util";
 import {createHash} from "node:crypto";
-import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,validateEvidence,validateCandidate,publicManifest,assertJournalReady,assertUnchanged,validateFiles,fileHashes,requireMasterRules,requireMergedPull,requireApproval,requireVerifiedCheck,releaseContents,requirePublishingSettings} from "./pages-release.mjs";
+import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,requireManualRelease,validateEvidence,validateCandidate,publicManifest,assertJournalReady,assertUnchanged,validateFiles,fileHashes,requireMasterRules,requireMergedPull,requireApproval,requireVerifiedCheck,releaseContents,requirePublishingSettings} from "./pages-release.mjs";
 
 const env=process.env;
 const repo="leweex95/psyche-monitoring";
@@ -124,15 +124,11 @@ async function publishedFilesMatch(files,prefix) {
   } catch {return false;}
 }
 async function plan() {
-  const mode=env.EVENT_NAME==="push"?"production":env.RELEASE_MODE;
-  if(env.GITHUB_REF!=="refs/heads/master") throw Error("Publisher must run from master");
+  requireManualRelease(env.EVENT_NAME,env.GITHUB_REF);
+  const mode=env.RELEASE_MODE;
   await preflight();
   const previous=await latest();
   assertJournalReady(previous,mode);
-  if(!previous && env.EVENT_NAME==="push") {
-    console.log("Release journal not initialized. Run initialize after reviewing the deployment design.");
-    return {skip:true};
-  }
   if(mode==="recover") {
     if(!previous)throw Error("No journal entry to recover");
     const c=previous.candidate;
@@ -153,12 +149,12 @@ async function plan() {
   }
   if(previous && !previous.success) throw Error("Unfinished release journal. Run recover before publishing.");
   if(previous && !await liveMatches(previous.candidate,4)) throw Error("Published site differs from journal. Run recover.");
-  const master=await approvedMaster(env.MASTER_SHA);
+  const productionSha=["production","rollback-production","initialize"].includes(mode)
+    ? await approvedMaster(requireSha(env.PROD_SHA)) : undefined;
   let selected;
   if(mode==="initialize") selected=await resolveRef(LEGACY_REF,LEGACY_SHA);
   if(mode==="development") selected=await resolveRef(env.DEV_REF,env.DEV_SHA||undefined);
-  if(mode==="rollback-production") selected={sha:await approvedMaster(env.PROD_SHA)};
-  const pins=selectPins(mode,previous?.candidate,master,selected);
+  const pins=selectPins(mode,previous?.candidate,productionSha,selected);
   const evidence=previous?.candidate.development.sha===pins.development.sha?previous.candidate.evidence:null;
   const sameProduction=previous?.candidate.production===pins.production;
   return {production:pins.production,development:pins.development,evidence,

@@ -4,8 +4,9 @@
 
 Each feature starts from master and has one pull request targeting master. CI runs
 unit tests, the TypeScript/Vite build and Playwright. A PR also gets a downloadable
-offline preview artifact. Merging a reviewed PR advances production through the
-publisher. A development deployment is an independent selection and needs no PR.
+offline preview artifact. Merging a PR never publishes production. A development
+deployment is an independent selection and needs no PR. Trusted feature branches
+can be deployed to /dev/ before merging.
 
 PR #51 contains the executive overview changes and this migration after reconciling
 with master. PR #48 remains an independent, unmerged feature PR targeting master.
@@ -82,10 +83,12 @@ master. The operations are
 - development selects dev_ref, an exact refs/heads/... name. Optional dev_sha must
   be a full SHA reachable from that branch in this repository. Select the previous
   trusted SHA to roll back development.
-- production selects the latest master commit. Pushes to master also select it.
-- rollback-production takes prod_sha, a full SHA on first-parent master history.
-- initialize creates the first journal entry using master and the pinned legacy
-  development SHA. It is accepted only when no journal exists.
+- production requires prod_sha, the full SHA of the eligible master commit to
+  release. Select it explicitly after CI and review. Merges do not trigger publishing.
+- rollback-production requires prod_sha, a previously eligible master commit on
+  first-parent history. The same approval and CI checks apply.
+- initialize requires prod_sha for the first production pin and uses the pinned
+  legacy development SHA. It is accepted only when no journal exists.
 - recover republishes the latest candidate as a new journal entry and verifies
   both paths. Use it after an interrupted deployment or if the hosted site drifted.
   The prior record remains available for audit.
@@ -119,9 +122,9 @@ settings.
    deployments to finish. Disable the legacy Deploy workflow development preview
    workflow in Actions. Remove the legacy branch policy from github-pages,
    leaving only the master branch policy. Do not delete the branch.
-4. After the design review and successful CI, merge PR #51. The first push
-   skips publication until initialization. Set the trusted ref variable if needed.
-5. Manually run initialize from master. Check the release manifest, both URLs,
+4. After the design review and successful CI, merge PR #51. The merge does not
+   publish. Set the trusted ref variable if needed.
+5. Manually run initialize from master with the eligible production SHA. Check the release manifest, both URLs,
    the development benchmark evidence and authorized local connectivity. Verify
    the production and development SHAs match the intended commits.
 6. Run a trusted development selection and confirm production file hashes stay

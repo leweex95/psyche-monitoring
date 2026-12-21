@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {execFileSync} from "node:child_process";
-import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,assertJournalReady,assertUnchanged,validateEvidence,validateFiles,fileHashes,validateCandidate,publicManifest,requireMasterRules,requireMergedPull,requireApproval,requireVerifiedCheck,requirePublishingSettings} from "../scripts/pages-release.mjs";
+import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,requireManualRelease,assertJournalReady,assertUnchanged,validateEvidence,validateFiles,fileHashes,validateCandidate,publicManifest,requireMasterRules,requireMergedPull,requireApproval,requireVerifiedCheck,requirePublishingSettings} from "../scripts/pages-release.mjs";
 
 const A="a".repeat(40),B="b".repeat(40),C="c".repeat(40);
 const initial={production:A,development:{ref:LEGACY_REF,sha:B}};
@@ -47,11 +47,24 @@ test("GitHub merge, squash and rebase tips require independent current approval 
 test("production and development are independently pinned, including rollback",()=>{
   assert.deepEqual(selectPins("production",initial,C),{production:C,development:initial.development});
   assert.deepEqual(selectPins("development",initial,C,{ref:LEGACY_REF,sha:C}),{production:A,development:{ref:LEGACY_REF,sha:C}});
-  assert.deepEqual(selectPins("rollback-production",initial,C,{sha:B}),{...initial,production:B});
+  assert.deepEqual(selectPins("rollback-production",initial,B),{...initial,production:B});
   assert.deepEqual(selectPins("initialize",null,A,{ref:LEGACY_REF,sha:LEGACY_SHA}),
     {production:A,development:{ref:LEGACY_REF,sha:LEGACY_SHA}});
   assert.throws(()=>selectPins("initialize",initial,A,{sha:B}));
   assert.throws(()=>selectPins("development",null,A,{sha:B}));
+  assert.throws(()=>selectPins("production",initial,undefined));
+  assert.throws(()=>selectPins("initialize",null,undefined,{ref:LEGACY_REF,sha:B}));
+});
+
+test("only manual dispatch on master can publish",()=>{
+  assert.doesNotThrow(()=>requireManualRelease("workflow_dispatch","refs/heads/master"));
+  for(const event of ["push","pull_request","workflow_run","schedule",undefined])
+    assert.throws(()=>requireManualRelease(event,"refs/heads/master"));
+  assert.throws(()=>requireManualRelease("workflow_dispatch","refs/heads/feature/test"));
+  const workflow=readFileSync(new URL("../.github/workflows/deploy.yml",import.meta.url),"utf8");
+  const triggers=workflow.split(/^on:\s*$/m)[1]?.split(/^permissions:/m)[0];
+  assert.ok(triggers && /^  workflow_dispatch:/m.test(triggers));
+  assert.doesNotMatch(triggers,/^  (push|pull_request|schedule|workflow_run):/m);
 });
 test("only explicit trusted repository refs and immutable SHAs are accepted",()=>{
   assert.equal(trustedRef(LEGACY_REF),LEGACY_REF);

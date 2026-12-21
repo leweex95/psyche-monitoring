@@ -48,16 +48,18 @@ export function requireVerifiedCheck(checks,run,head,repo) {
     run.path!==".github/workflows/ci.yml" || run.event!=="pull_request" || run.head_sha!==head ||
     run.conclusion!=="success")throw Error("PR head lacks successful dashboard CI");
 }
-export function selectPins(mode, previous, master, selected) {
-  requireSha(master);
+export function requireManualRelease(event, ref) {
+  if(event !== "workflow_dispatch" || ref !== "refs/heads/master")
+    throw Error("Publishing requires an explicit workflow dispatch from master");
+}
+export function selectPins(mode, previous, productionSha, selected) {
   if (mode === "initialize") {
     if (previous) throw Error("Release journal already exists");
-    return {production: master, development: {sha:requireSha(selected.sha), ref:selected.ref}};
+    return {production: requireSha(productionSha), development: {sha:requireSha(selected.sha), ref:selected.ref}};
   }
   if (!previous) throw Error("No release journal. Run initialize explicitly.");
-  if (mode === "production") return {...previous, production:master};
+  if (mode === "production" || mode === "rollback-production") return {...previous, production:requireSha(productionSha)};
   if (mode === "development") return {...previous, development:{sha:requireSha(selected.sha), ref:selected.ref}};
-  if (mode === "rollback-production") return {...previous, production:requireSha(selected.sha)};
   throw Error("Unsupported release mode");
 }
 export function validateEvidence(evidence, sha) {
