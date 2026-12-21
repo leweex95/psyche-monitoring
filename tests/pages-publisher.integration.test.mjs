@@ -21,7 +21,7 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     env:{...process.env,GITHUB_REPOSITORY:"leweex95/psyche-monitoring",GITHUB_REF:"refs/heads/master",
       GH_TOKEN:"mock",GITHUB_RUN_ID:String(run),GITHUB_RUN_ATTEMPT:"1",GITHUB_OUTPUT:output,
       DEV_ARTIFACT_ID:"1001",PROD_ARTIFACT_ID:"1002",
-      MOCK_PAGES_STATE:stateFile,EVENT_NAME:"workflow_dispatch",
+      MOCK_PAGES_STATE:stateFile,EVENT_NAME:"workflow_dispatch",GITHUB_EVENT_NAME:"workflow_dispatch",
       TRUSTED_DEV_REFS:JSON.stringify([LEGACY_REF,ref]),...extra}});
   function plan(mode,extra={}) {run++;invoke("plan",{RELEASE_MODE:mode,PROD_SHA:master,...extra});return read("plan.json");}
   function put(name,content) {
