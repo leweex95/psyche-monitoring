@@ -75,6 +75,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByRole("navigation",{name:"Product navigation"}).getByRole("button",{name:"Product Overview",exact:true}).click();
  await expect(page.getByRole("heading",{name:"Product Overview"})).toBeVisible();
  await expect(page.getByRole("heading",{name:"Performance summary"})).toBeVisible();
+ await expect(page.getByRole("region",{name:"Workflow health"})).toBeVisible();
  await expect(page.getByText("AI quality",{exact:true})).toBeVisible();
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
  await page.screenshot({path:info.outputPath("llmops-overview-dark.png"),fullPage:true});

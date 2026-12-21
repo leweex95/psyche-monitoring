@@ -1,4 +1,5 @@
 import {useEffect,useState} from "react";
+import {WorkflowHealthOverview} from "./WorkflowHealthOverview";
 import type {DirectClient,Snapshot,Output} from "./direct";
 import {compatibleModelEvaluation,modelMetricDelta,type ModelEvaluation} from "./modelEvaluation";
 
@@ -106,6 +107,7 @@ export function ProductOverview({client,snapshot,connected,onOpen,onEvaluate,onE
    <article className="metric"><span className="eyebrow">Estimated spend</span><strong className="performance-value">{usd(spend)}</strong><small>{costs.length} priced runs</small></article>
   </div>
   <div className="product-tabs"><button className="text-button" onClick={onEvaluate}>Explore model evaluation →</button><button className="text-button" onClick={onEconomics}>Explore unit economics →</button></div>
+  <WorkflowHealthOverview snapshot={snapshot} connected={connected} onOpen={onOpen}/>
   <section className="panel"><h2>Observed execution outcomes</h2><p className="muted small">Recorded workflow outcomes by UTC start date.</p>
    {days.size?<div className="ops-daily">{[...days].sort(([a],[b])=>a.localeCompare(b)).map(([day,d])=><div key={day}><span>{day}</span><div className="ops-distribution">{(["success","failed","other"] as const).map(k=><span key={k} className={"ops-segment "+(k==="failed"?"failure":k==="other"?"unknown":"success")} style={{width:100*d[k]/peak+"%"}} title={k+": "+d[k]}/>)}</div><span>{d.success+d.failed+d.other}</span></div>)}</div>:<p className="muted">Execution trend unavailable.</p>}
   </section>
