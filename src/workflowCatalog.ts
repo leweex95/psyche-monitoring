@@ -8,7 +8,7 @@ const catalog:Record<WorkflowKind,Entry>={
  "safety-live":{name:"Safety evaluation",purpose:"Checks responses to safety concerns, e.g. self-harm, distress and requests for diagnosis.",category:"Safety"},
  retrieval:{name:"Local memory retrieval",purpose:"Checks whether local search retrieves the expected memories.",category:"Retrieval"},
  provider:{name:"Provider benchmark",purpose:"Measures provider response success and latency across benchmark probes.",category:"Providers"},
- "provider-daily":{name:"Provider reliability",purpose:"Checks one short response from TextGenHub and DeepSeek each day and records latency.",category:"Providers"},
+ "provider-daily":{name:"Provider daily health check",purpose:"Checks one short response from TextGenHub and DeepSeek each day and records latency.",category:"Providers"},
  "eval-conversation":{name:"Conversation quality",purpose:"Checks conversation responses, methodology and safety across scenarios.",category:"Conversation"},
  "eval-conversation-r1":{name:"Conversation exploration",purpose:"Checks whether conversations track and use exploration state.",category:"Conversation"},
  "eval-conversation-moves":{name:"Conversation moves",purpose:"Checks the choice and sequence of conversational moves.",category:"Conversation"},
