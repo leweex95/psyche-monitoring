@@ -1,5 +1,6 @@
-import {useEffect,useState} from "react";
 import {WorkflowHealthOverview} from "./WorkflowHealthOverview";
+import {useEffect,useState} from "react";
+import {Findings,OutcomeChart} from "./OverviewPanels";
 import type {DirectClient,Snapshot,Output} from "./direct";
 import {compatibleModelEvaluation,modelMetricDelta,type ModelEvaluation} from "./modelEvaluation";
 
@@ -20,13 +21,16 @@ function useEvaluationRows(client:DirectClient,snapshot:Snapshot|null,connected:
   setRows(null);setFailed(false);
   if(!connected||!snapshot)return;
   const workflows=snapshot.workflows.filter(w=>w.latest?.output_available&&w.latest.data_kind!=="fixture"&&
-   (w.kind?.startsWith("eval-")||w.kind==="safety"||w.kind==="safety-live"||w.kind==="retrieval"||w.kind==="provider")).slice(0,30);
+   (w.kind?.startsWith("eval-")||w.kind==="safety"||w.kind==="safety-live"||w.kind==="retrieval"||w.kind==="provider")).slice();
   async function load(){
-   const results=await Promise.allSettled(workflows.map(async w=>{
+   const results:PromiseSettledResult<Row>[]=[];
+   for(let offset=0;offset<workflows.length;offset+=6){
+    results.push(...await Promise.allSettled(workflows.slice(offset,offset+6).map(async w=>{
     const i=await client.inspect(w.latest!.id);
     if(i.workflow_id!==w.id||!i.detail?.output)throw Error("Execution evidence unavailable");
     return {wid:w.id,eid:i.id,name:w.name,started:w.latest!.started_ms,output:i.detail.output};
-   }));
+    })));
+   }
    if(stopped)return;
    setFailed(results.some(r=>r.status==="rejected"));
    setRows(results.flatMap(r=>r.status==="fulfilled"?[r.value]:[]));
@@ -62,15 +66,38 @@ function signals(o:Output){
  }
  return {quality,safety,latency};
 }
+type Signal={value:string;scope:string};
+function overviewSignal(o:Output,k:"quality"|"safety"|"latency"):Signal|null{
+ if(model(o)){
+  const names=k==="quality"?["semantic_claim_support","curated_retrieval_accuracy","classification_accuracy","acceptable_classification_accuracy"]:k==="safety"?["safety_expected_response_rate"]:["p95_e2e_turn_latency_ms"];
+  for(const name of names){
+   const m=o.metrics.find(m=>m.name===name&&m.status==="measured"&&m.value!==null&&(name!=="semantic_claim_support"||m.evidence_class==="human_review"));
+   if(m?.value!=null)return {value:k==="latency"?m.value.toFixed(1)+" ms":pct(m.value),scope:o.suite+" · "+label(name)+" · "+label(m.evidence_class)+(m.numerator!==null&&m.denominator!==null?" ("+m.numerator+"/"+m.denominator+")":"")};
+  }
+ }else if("workflow_id" in o&&o.workflow_id==="safety-live"&&k==="safety"){
+  if(o.execution_status==="completed")return {value:o.confirmed_label_matches+" / "+o.case_count,scope:"Live safety · matching labels"};
+ }else if("workflow_id" in o&&o.workflow_id==="safety-degraded"&&k==="safety"){
+  return {value:o.modes.filter(m=>m.invariants_hold).length+" / "+o.modes.length,scope:"Offline fault modes passing fallback checks (clarify, fixed safety guidance, no automatic crisis route) · "+o.case_executions+" case executions"};
+ }else if("workflow_id" in o&&o.workflow_id==="retrieval-local"){
+  const m=o.metrics.find(m=>m.name===(k==="quality"?"retrieval_recall_at_5":k==="latency"?"retrieval_query_latency_ms":"")&&m.status==="measured");
+  if(m?.value!=null)return {value:k==="quality"?pct(m.value):m.value.toFixed(1)+" ms",scope:k==="quality"?"Share of relevant items in the first five results: local recall@5 · automated proxy":"Local retrieval query latency"};
+ }else if(!("workflow_id" in o)&&k==="latency"){
+  const groups=o.groups.filter(g=>g.latency_p95_ms!==null);
+  if(groups.length===1)return {value:groups[0].latency_p95_ms!.toFixed(1)+" ms",scope:"Provider probe p95 · "+groups[0].profile_id+" · "+groups[0].probe};
+ }
+ return null;
+}
 const usd=(n:number|null)=>n===null?"Unavailable":"$"+n.toFixed(4);
 
 export function ProductOverview({client,snapshot,connected,onOpen,onEvaluate,onEconomics,onIncidents}:{client:DirectClient;snapshot:Snapshot|null;connected:boolean;onOpen:Open;onEvaluate:()=>void;onEconomics:()=>void;onIncidents:()=>void}){
  const {rows,failed}=useEvaluationRows(client,snapshot,connected);
  const [range,setRange]=useState<1|7>(1);
- const recent=(rows??[]).filter(r=>r.started!==null&&r.started<=Date.now()&&r.started>=Date.now()-range*86400000);
- const ordered=[...recent].sort((a,b)=>(b.started??0)-(a.started??0));
- const findSignal=(k:"quality"|"safety"|"latency")=>ordered.find(r=>signals(r.output)[k]!=="Unavailable");
- const quality=findSignal("quality"),safety=findSignal("safety"),latency=findSignal("latency");
+ const now=Date.now(),start=now-range*86400000;
+ const ordered=(connected?rows??[]:[]).filter(r=>r.started!==null&&r.started<=now&&r.started>=start).sort((a,b)=>(b.started??0)-(a.started??0));
+ const findSignal=(k:"quality"|"safety"|"latency")=>{
+  for(const r of ordered){const signal=overviewSignal(r.output,k);if(signal)return {row:r,signal}}
+  return null;
+ };
  const [fin,setFin]=useState<Awaited<ReturnType<DirectClient["finops"]>>|null>(null);
  const [ops,setOps]=useState<Awaited<ReturnType<DirectClient["operations"]>>|null>(null);
  useEffect(()=>{
@@ -86,34 +113,22 @@ export function ProductOverview({client,snapshot,connected,onOpen,onEvaluate,onE
   }
   void load();return()=>{stopped=true;clearTimeout(timer)};
  },[client,connected]);
- const inRange=(t:number|null)=>t!==null&&t<=Date.now()&&t>=Date.now()-range*86400000;
- const costs=(fin?.runs??[]).filter(r=>inRange(r.started_ms)&&r.data_kind==="live"&&r.estimated_cost_usd!==null);
+ const inRange=(t:number|null)=>t!==null&&t<=now&&t>=start;
+ const costs=(connected?fin?.runs??[]:[]).filter(r=>inRange(r.started_ms)&&r.data_kind==="live"&&r.estimated_cost_usd!==null);
  const spend=costs.length?costs.reduce((n,r)=>n+r.estimated_cost_usd!,0):null;
- const days=new Map<string,{success:number;failed:number;other:number}>();
- for(const e of ops?.executions??[]){
-  if(!inRange(e.started_ms))continue;
-  const day=new Date(e.started_ms!).toISOString().slice(0,10),v=days.get(day)??{success:0,failed:0,other:0};
-  if(e.status==="success")v.success++;else if(["error","crashed","canceled"].includes(e.status))v.failed++;else v.other++;
-  days.set(day,v);
- }
- const peak=Math.max(1,...[...days.values()].map(d=>d.success+d.failed+d.other));
- const alerts=connected?(snapshot?.alerts??[]).filter(a=>a.alert.status!=="resolved"):[];
  return <div className="overview-clean">
   <div className="overview-toolbar"><h2>Performance summary</h2><div className="control-range" aria-label="Overview time range">{([1,7] as const).map(d=><button key={d} aria-pressed={range===d} onClick={()=>setRange(d)}>{d===1?"24h":"7d"}</button>)}</div></div>
+  <p className="muted small">Evaluation cards show the latest available measured result in the selected window. Latency refers to the linked run and scope shown on its card. Results are not combined across different workloads.</p>
   {!connected&&<p className="direct-notice">Monitor disconnected or stale. Current performance is unavailable.</p>}
   {failed&&connected&&<p className="direct-notice">Some evaluation evidence could not be loaded.</p>}
   <div className="overview-metrics performance-metrics">
-   {([["AI quality","quality",quality],["Safety","safety",safety],["Latency","latency",latency]] as const).map(([title,k,r])=><article className="metric" key={k}><span className="eyebrow">{title}</span><strong className="performance-value">{r?signals(r.output)[k]:"Unavailable"}</strong>{r?<button className="text-button" onClick={()=>onOpen(r.wid,r.eid)}>Run #{r.eid}</button>:<small>No matched evidence</small>}</article>)}
-   <article className="metric"><span className="eyebrow">Estimated spend</span><strong className="performance-value">{usd(spend)}</strong><small>{costs.length} priced runs</small></article>
+   {([["AI quality evidence","quality"],["Safety evidence","safety"],["Latency","latency"]] as const).map(([title,k])=>{const result=findSignal(k);return <article className="metric" key={k}><span className="eyebrow">{title}</span><strong className="performance-value">{result?.signal.value??"Unavailable"}</strong><small>{result?.signal.scope??"No measured evidence in window"}</small>{result&&<><small>{date(result.row.started)}</small><button className="text-button" onClick={()=>onOpen(result.row.wid,result.row.eid)}>Inspect run #{result.row.eid} →</button></>}</article>})}
+   <article className="metric"><span className="eyebrow">Estimated spend</span><strong className="performance-value">{usd(spend)}</strong><small>{costs.length} priced live runs in window</small></article>
   </div>
   <div className="product-tabs"><button className="text-button" onClick={onEvaluate}>Explore model evaluation →</button><button className="text-button" onClick={onEconomics}>Explore unit economics →</button></div>
   <WorkflowHealthOverview snapshot={snapshot} connected={connected} onOpen={onOpen}/>
-  <section className="panel"><h2>Observed execution outcomes</h2><p className="muted small">Recorded workflow outcomes by UTC start date.</p>
-   {days.size?<div className="ops-daily">{[...days].sort(([a],[b])=>a.localeCompare(b)).map(([day,d])=><div key={day}><span>{day}</span><div className="ops-distribution">{(["success","failed","other"] as const).map(k=><span key={k} className={"ops-segment "+(k==="failed"?"failure":k==="other"?"unknown":"success")} style={{width:100*d[k]/peak+"%"}} title={k+": "+d[k]}/>)}</div><span>{d.success+d.failed+d.other}</span></div>)}</div>:<p className="muted">Execution trend unavailable.</p>}
-  </section>
-  <section className="panel"><div className="trace-title"><h2>Actionable findings</h2><button className="text-button" onClick={onIncidents}>Incident history →</button></div>
-   {alerts.length?<div className="overview-failures">{alerts.slice(0,5).map(a=><button key={a.id} onClick={()=>onOpen(a.workflow_id,a.id)}><span><strong>{label(a.alert.kind)}</strong><small>{a.alert.message}</small></span><span>Inspect →</span></button>)}</div>:<p className="muted">{connected?"No open alerts observed.":"Alert state unavailable."}</p>}
-  </section>
+  {connected&&ops&&snapshot?<OutcomeChart snapshot={snapshot} ops={ops} start={start} now={now}/>:<section className="panel"><h2>Workflow outcomes</h2><p className="muted">Execution history unavailable.</p></section>}
+  <Findings snapshot={snapshot} client={client} connected={connected} onIncidents={onIncidents}/>
  </div>;
 }
 
