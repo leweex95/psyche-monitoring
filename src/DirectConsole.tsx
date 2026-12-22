@@ -1,3 +1,4 @@
+import {CHATGPT_EFFORTS,DEFAULT_CHATGPT_SELECTION,validChatGPTModel,type ChatGPTEffort} from "./modelSelection";
 import {VerificationScopeSelect} from "./VerificationScopeSelect";
 import type {VerificationScope} from "./direct";
 import {ProductOverview,EvaluationResults,sections,type Section} from "./MonitoringScreens";
@@ -62,7 +63,9 @@ const isModelEvaluation=(o:Output):o is ModelEvaluation=>"workflow_id" in o&&o.w
 function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClose,onRun,busy,client}:{workflow:Workflow;liveEnabled:boolean;browserBlocked:boolean;dispatchAvailable:boolean;onClose:()=>void;onRun:(p:LaunchPlan)=>void;busy:boolean;client:DirectClient}){
  const [approved,setApproved]=useState(false);
  const [scope,setScope]=useState<VerificationScope>("reduced");
- const [provider,setProvider]=useState<"textgenhub"|"deepseek">(workflow.kind==="provider"?"deepseek":"textgenhub");
+ const [provider,setProvider]=useState<"chatgpt"|"deepseek">("chatgpt");
+ const [model,setModel]=useState(DEFAULT_CHATGPT_SELECTION.model),[effort,setEffort]=useState<ChatGPTEffort>(DEFAULT_CHATGPT_SELECTION.effort);
+ const validModel=validChatGPTModel(model);
  const [quote,setQuote]=useState<Quote|null>(null),[quoteError,setQuoteError]=useState(""),[quoting,setQuoting]=useState(false);
  const browser=browserKind(workflow.kind),pilot=workflow.kind==="provider";
  const modelKind=isModelKind(workflow.kind)?workflow.kind:null;
@@ -74,28 +77,38 @@ function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClos
  }
  if(workflow.kind==="provider-daily")return <div className="dialog-overlay"><section className="direct-dialog" role="dialog" aria-modal="true" aria-label="Run workflow">
   <div className="trace-title"><h2>Provider reliability</h2><button className="secondary" onClick={onClose}>Close</button></div>
-  <p>Checks one short response from each provider. Only one check per UTC day is allowed.</p>
+  <VerificationScopeSelect scope={scope} disabled={busy} onChange={next=>{setScope(next);setApproved(false)}}/>
+  <p>{scope==="reduced"?"Checks one provider, alternating by UTC day.":"Checks one short response from each provider."} Only one run per UTC day is allowed.</p>
+  {workflow.scope_supported!==true&&<p role="alert" className="direct-notice">This workflow needs the bounded verification graph upgrade.</p>}
   {(!liveEnabled||browserBlocked)&&<p className="direct-notice">{!liveEnabled?"Live provider execution is disabled on this host.":"TextGenHub is currently unavailable. Review the local session."}</p>}
-  <label className="approval"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>Authorize one check per provider.</label>
-  <div className="dialog-actions"><button className="primary" disabled={!approved||busy||!liveEnabled||browserBlocked||!dispatchAvailable} onClick={()=>onRun({mode:"provider-daily",authorized:true})}>Run checks</button></div>
+  <label className="approval"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>Authorize {scope==="reduced"?"one provider check":"one check per provider"}.</label>
+  <div className="dialog-actions"><button className="primary" disabled={!approved||busy||!liveEnabled||browserBlocked||!dispatchAvailable||workflow.scope_supported!==true} onClick={()=>onRun({mode:"provider-daily",authorized:true,scope})}>Run checks</button></div>
  </section></div>;
  const unsupported=browser&&provider==="deepseek";
- const canRun=!busy&&dispatchAvailable&&!unsupported&&(!browser||!browserBlocked&&approved)&&(!pilot||liveEnabled&&approved&&quote?.allowed===true);
+ const scopeRequired=workflow.kind==="safety"||workflow.kind==="retrieval"||browser;
+ const canRun=!busy&&dispatchAvailable&&!unsupported&&(!scopeRequired||workflow.scope_supported===true)&&(!browser||!browserBlocked&&validModel)&&(!pilot||liveEnabled&&approved&&quote?.allowed===true);
  return <div className="dialog-overlay" role="presentation"><section className="direct-dialog" role="dialog" aria-modal="true" aria-label="Run workflow">
   <div className="trace-title"><div><span className="eyebrow">Run configuration</span><h2>{workflowLabel(workflow).name}</h2></div><button className="secondary" disabled={busy} onClick={onClose}>Close</button></div>
   <div className="dialog-content">
    <VerificationScopeSelect scope={scope} disabled={busy} onChange={next=>{setScope(next);setApproved(false);setQuote(null);setQuoteError("")}}/>
+   {scopeRequired&&workflow.scope_supported!==true&&<p role="alert" className="direct-notice">This workflow needs the bounded verification backend and n8n graph upgrade before it can run.</p>}
    {!dispatchAvailable&&<p role="alert" className="direct-notice">Workflow dispatch unavailable. Reconnect or wait for current workflow state.</p>}
    {browserBlocked&&<p role="alert" className="direct-notice">TextGenHub browser admission is blocked. Review the local session before running.</p>}
-   {(browser||pilot)&&<fieldset><legend>LLM input</legend>
+   {browser&&<fieldset><legend>LLM input</legend>
     <div className="provider-inputs">
-     <label className="provider-option"><input type="radio" name="llm-input" checked={provider==="textgenhub"} disabled={!browser} onChange={()=>{setProvider("textgenhub");setApproved(false)}}/><span><strong>TextGenHub ChatGPT</strong><small>{browser?"Browser evaluation":"Unavailable for this benchmark"}</small></span></label>
-     <label className="provider-option"><input type="radio" name="llm-input" checked={provider==="deepseek"} onChange={()=>{setProvider("deepseek");setApproved(false)}}/><span><strong>DeepSeek API</strong><small>{pilot?"One diagnostic call, up to 64 output tokens":"Evaluation adapter not yet verified"}</small></span></label>
+     <label className="provider-option"><input type="radio" name="llm-input" checked={provider==="chatgpt"} onChange={()=>setProvider("chatgpt")}/><span><strong>TextGenHub ChatGPT</strong><small>Browser evaluation</small></span></label>
+     <label className="provider-option"><input type="radio" name="llm-input" checked={provider==="deepseek"} onChange={()=>setProvider("deepseek")}/><span><strong>DeepSeek API</strong><small>Evaluation adapter not yet verified</small></span></label>
     </div>
+    {provider==="chatgpt"&&<div className="model-selection-fields">
+     <label className="direct-label">ChatGPT model<input aria-label="ChatGPT model" value={model} maxLength={80} onChange={e=>setModel(e.target.value)}/></label>
+     <label className="direct-label">Effort<select aria-label="ChatGPT effort" value={effort} onChange={e=>setEffort(e.target.value as ChatGPTEffort)}>{CHATGPT_EFFORTS.map(v=><option key={v}>{v}</option>)}</select></label>
+     <small className="muted">Enter the exact model label shown in your ChatGPT picker. The run stops if the selection cannot be applied.</small>
+    </div>}
    </fieldset>}
+   {pilot&&<fieldset><legend>Model configuration</legend><p>DeepSeek API · deepseek-flash</p></fieldset>}
    {unsupported?<p className="direct-notice">DeepSeek evaluation is unavailable for this workflow. The endpoint diagnostic cannot run this suite.</p>:browser?<><p className="direct-notice">{scope==="reduced"?"Runs one frozen case with at most eight browser calls for model evaluations.":workflow.kind==="safety-live"?"Runs 18 frozen safety cases.":modelKind==="eval-memory-review-4vr"?"Reviews 12 blind batches of frozen historical synthetic results.":"Runs the frozen evaluation cases for this suite."} Browser usage and billing may be unavailable. No paid fallback.</p>
-    <label className="approval"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>I authorize this TextGenHub evaluation.</label></>
-   :pilot?<><p className="direct-notice">This tests the DeepSeek endpoint using the provider reliability workflow. It does not validate the other evaluation suites.</p>
+    <p className="muted small">Trigger workflow starts the configured evaluation.</p></>
+   :pilot?<><p className="direct-notice">One diagnostic call, up to 64 output tokens. This tests the DeepSeek endpoint using the provider reliability workflow. It does not validate the other evaluation suites.</p>
     {!liveEnabled&&<p className="direct-notice">Paid execution is disabled by the local host.</p>}
     <button className="secondary" disabled={!liveEnabled||!dispatchAvailable||quoting} onClick={()=>void checkQuote()}>{quoting?"Checking…":"Check monetary reservation"}</button>
     {quoteError&&<p role="alert" className="direct-notice">{quoteError}</p>}
@@ -103,7 +116,7 @@ function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClos
     <label className="approval"><input type="checkbox" disabled={!quote?.allowed||quoting} checked={approved} onChange={e=>setApproved(e.target.checked)}/>{scope==="reduced"?"I authorize one paid DeepSeek diagnostic call.":"I authorize the three paid DeepSeek benchmark probes."}</label></>
    :<p className="direct-notice">{workflow.kind==="safety"?"Checks the safety fallback with predefined examples. This workflow does not use a language model.":"Checks local memory retrieval with predefined examples. This workflow does not use a language model."}</p>}
   </div>
-  <div className="dialog-actions"><button className="primary" disabled={!canRun} onClick={()=>onRun(pilot?{mode:scope==="reduced"?"deepseek-pilot":"deepseek-full",authorized:true}:workflow.kind==="safety"?{mode:"safety",scope}:workflow.kind==="retrieval"?{mode:"retrieval",scope}:{mode:workflow.kind as import("./modelEvaluation").ModelKind|"safety-live",authorized:true,scope})}>{busy?"Submitting…":pilot?(scope==="reduced"?"Run diagnostic":"Run benchmark"):"Trigger workflow"}</button></div>
+  <div className="dialog-actions"><button className="primary" disabled={!canRun} onClick={()=>onRun(pilot?{mode:scope==="reduced"?"deepseek-pilot":"deepseek-full",authorized:true}:workflow.kind==="safety"?{mode:"safety",scope}:workflow.kind==="retrieval"?{mode:"retrieval",scope}:{mode:workflow.kind as import("./modelEvaluation").ModelKind|"safety-live",authorized:true,scope,model_selection:{model,effort}})}>{busy?"Submitting…":pilot?(scope==="reduced"?"Run diagnostic":"Run benchmark"):"Trigger workflow"}</button></div>
  </section></div>;
 }
 export function DirectConsole(){

@@ -202,6 +202,7 @@ table[aria-label="Evaluation results"] td .text-button+.text-button{margin-left:
 .telemetry-help:hover [role=tooltip],.telemetry-help:focus [role=tooltip]{display:block}
 @media(max-width:760px){.direct-shell.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}.direct-sidebar .sidebar-toggle{flex-shrink:0}.sidebar-collapsed .direct-sidebar{justify-content:flex-start}.sidebar-collapsed .direct-sidebar nav{display:flex}}
 
+
 /* Executive summary cards */
 .executive-card{position:relative;isolation:isolate;overflow:hidden;transition:background .22s ease,border-color .22s ease,box-shadow .22s ease,transform .22s ease;align-content:start}
 .executive-card::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--accent) 22%,transparent),transparent 68%);opacity:0;transition:opacity .22s ease}
@@ -218,3 +219,5 @@ table[aria-label="Evaluation results"] td .text-button+.text-button{margin-left:
 .deployment-status-body dt{color:var(--muted);font-size:12px}
 .deployment-status-body dd,.deployment-status-body p{margin:0}
 .deployment-status-body .text-button{justify-self:start}
+
+.model-selection-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;margin-top:12px}.model-selection-fields small{grid-column:1/-1}
