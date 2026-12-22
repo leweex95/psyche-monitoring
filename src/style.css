@@ -266,3 +266,4 @@ table[aria-label="Evaluation results"] td .text-button+.text-button{margin-left:
  .dev-sidebar-layout.sidebar-collapsed .deployment-indicator{margin:0}
 }
 .dev-sidebar-layout .direct-sidebar>*{flex-shrink:0}
+.dev-sidebar-layout.sidebar-collapsed .direct-side-bottom{display:none}
