@@ -45,6 +45,7 @@ test("development deployment status separates unreleased and unmerged commits an
  });
  await page.route("http://127.0.0.1:8765/**",route=>route.fulfill({status:503,headers:{"access-control-allow-origin":"https://leweex95.github.io"}}));
  await page.goto("https://leweex95.github.io/psyche-monitoring/dev/");
+ await page.setViewportSize({width:1280,height:900});
  const status=page.locator("aside .deployment-status");
  await expect(status).toHaveClass(/deployment-mismatch/);
  await status.locator("summary").click();
@@ -54,9 +55,25 @@ test("development deployment status separates unreleased and unmerged commits an
  await expect(page.getByRole("link",{name:"Run #123"})).toHaveAttribute("href","https://github.com/leweex95/psyche-monitoring/actions/runs/123");
  await expect(page.getByText("Latest deployment succeeded")).toBeVisible();
  await expect(page.getByRole("link",{name:master.slice(0,12)})).toBeVisible();
+ const sidebar=page.locator(".dev-sidebar-layout .direct-sidebar");
+ const dimensions=()=>sidebar.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight,scrollHeight:el.scrollHeight}));
+ const expanded=await dimensions();
+ expect(expanded.scrollWidth).toBeLessThanOrEqual(expanded.width);
+ expect(expanded.scrollHeight).toBeLessThanOrEqual(expanded.height);
+ const telemetry=await page.getByText("Telemetry stays on this device").boundingBox();
+ const n8n=await page.getByRole("link",{name:/Open n8n/}).boundingBox();
+ expect(n8n!.y).toBeGreaterThan(telemetry!.y);
+ const toggle=page.getByRole("button",{name:"Collapse navigation"});
+ const toggleBox=await toggle.boundingBox();
+ const sidebarBox=await sidebar.boundingBox();
+ expect(sidebarBox!.y+sidebarBox!.height-toggleBox!.y-toggleBox!.height).toBeLessThanOrEqual(12);
+
  await page.getByRole("button",{name:"Collapse navigation"}).click();
  const indicator=page.getByRole("button",{name:/Dev \/ prod mismatch/});
  await expect(indicator).toHaveClass(/deployment-mismatch/);
+ const compact=await dimensions();
+ expect(compact.scrollWidth).toBeLessThanOrEqual(compact.width);
+ expect(compact.scrollHeight).toBeLessThanOrEqual(compact.height);
  await indicator.click();
  await expect(page.locator("aside .deployment-status")).toBeVisible();
 });
