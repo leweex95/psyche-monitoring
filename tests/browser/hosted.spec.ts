@@ -64,13 +64,18 @@ test("development deployment status separates unreleased and unmerged commits an
  const n8n=await page.getByRole("link",{name:/Open n8n/}).boundingBox();
  expect(n8n!.y).toBeGreaterThan(telemetry!.y);
  const toggle=page.getByRole("button",{name:"Collapse navigation"});
+ await expect(toggle.getByText("Collapse navigation")).toBeVisible();
  const toggleBox=await toggle.boundingBox();
  const sidebarBox=await sidebar.boundingBox();
  expect(sidebarBox!.y+sidebarBox!.height-toggleBox!.y-toggleBox!.height).toBeLessThanOrEqual(12);
+ expect(sidebarBox!.x+sidebarBox!.width-toggleBox!.x-toggleBox!.width).toBeLessThanOrEqual(22);
 
  await page.getByRole("button",{name:"Collapse navigation"}).click();
  const indicator=page.getByRole("button",{name:/Dev \/ prod mismatch/});
  await expect(indicator).toHaveClass(/deployment-mismatch/);
+ const expand=page.getByRole("button",{name:"Expand navigation",exact:true});
+ await expect(expand.locator("svg")).toBeVisible();
+ await expect(expand.getByText("Collapse navigation")).toHaveCount(0);
  const compact=await dimensions();
  expect(compact.scrollWidth).toBeLessThanOrEqual(compact.width);
  expect(compact.scrollHeight).toBeLessThanOrEqual(compact.height);
