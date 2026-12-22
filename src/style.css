@@ -257,7 +257,7 @@ table[aria-label="Evaluation results"] td .text-button+.text-button{margin-left:
 .sidebar-layout.sidebar-collapsed .sidebar-toggle{align-self:center;width:34px;padding:0;margin:0}
 .sidebar-layout.sidebar-collapsed .direct-sidebar{padding:18px 10px 10px}
 .sidebar-layout.sidebar-collapsed .deployment-indicator{margin:auto 0 0}
-.sidebar-layout.sidebar-collapsed .sidebar-toggle{margin-top:0}
+@media(min-width:761px){.sidebar-layout.sidebar-collapsed:not(.dev-sidebar-layout) .sidebar-toggle{margin-top:auto}}
 @media(max-width:760px){
  .sidebar-layout .direct-sidebar{height:auto;overflow:visible;flex-wrap:wrap;white-space:normal;gap:8px}
  .sidebar-layout .direct-sidebar nav{display:flex;flex-wrap:wrap;min-width:0}
