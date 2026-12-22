@@ -45,11 +45,20 @@ test("development deployment status separates unreleased and unmerged commits an
  });
  await page.route("http://127.0.0.1:8765/**",route=>route.fulfill({status:503,headers:{"access-control-allow-origin":"https://leweex95.github.io"}}));
  await page.goto("https://leweex95.github.io/psyche-monitoring/dev/");
+ const status=page.locator("aside .deployment-status");
+ await expect(status).toHaveClass(/deployment-mismatch/);
+ await status.locator("summary").click();
+ await expect(page.getByText("Review for the next production deployment.")).toBeVisible();
  await expect(page.getByText("3 merged commits awaiting production.")).toBeVisible();
  await expect(page.getByText("2 development commits are not on master.")).toBeVisible();
  await expect(page.getByRole("link",{name:"Run #123"})).toHaveAttribute("href","https://github.com/leweex95/psyche-monitoring/actions/runs/123");
  await expect(page.getByText("Latest deployment succeeded")).toBeVisible();
  await expect(page.getByRole("link",{name:master.slice(0,12)})).toBeVisible();
+ await page.getByRole("button",{name:"Collapse navigation"}).click();
+ const indicator=page.getByRole("button",{name:/Dev \/ prod mismatch/});
+ await expect(indicator).toHaveClass(/deployment-mismatch/);
+ await indicator.click();
+ await expect(page.locator("aside .deployment-status")).toBeVisible();
 });
 test("unauthorized origins show the private access notice",async({page})=>{
  await page.route("https://example.com/**",async route=>{
