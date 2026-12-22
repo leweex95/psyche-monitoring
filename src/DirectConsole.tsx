@@ -30,7 +30,7 @@ const short=(ms:number|null|undefined)=>ms==null?"—":new Date(ms).toLocaleTime
 const pretty=(s:string)=>s.replaceAll("_"," ");
 function DailyProviderSetup({enabled,installed,onInstall}:{enabled:boolean;installed:boolean;onInstall:()=>void}){
  const [approved,setApproved]=useState(false);
- return <section className="panel direct-settings"><h2>Daily provider reliability</h2><p>Creates a separate n8n workflow scheduled for 03:00 Budapest time. Each day it checks TextGenHub and DeepSeek once. DeepSeek requires a valid local budget reservation.</p>
+ return <section className="panel direct-settings"><h2>Daily provider reliability</h2><p>Creates a separate n8n workflow scheduled for 03:00 Budapest time. Each day it checks TextGenHub and DeepSeek once using short synthetic prompts. TextGenHub token counts are local estimates.</p>
   {installed?<p className="muted">A daily provider workflow is already present.</p>:<><label className="approval"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>Authorize daily live checks for both providers.</label><button className="primary" disabled={!enabled||!approved} onClick={()=>{setApproved(false);onInstall()}}>Install daily workflow</button><small className="muted">The local monitor and n8n host must have live and unattended provider authorization enabled.</small></>}
  </section>;
 }

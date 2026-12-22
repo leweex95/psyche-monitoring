@@ -17,9 +17,10 @@ described below.
 
 Daily provider checks are installed locally from Connection & settings after the
 matching Psyche monitor is updated. The n8n host requires live, TextGenHub,
-unattended TextGenHub and daily-probe opt-ins. The DeepSeek request also requires
-the existing monetary admission policy and pricing. The daily probe permits one
-short request per provider per UTC day. Missing measurements remain unavailable.
+unattended TextGenHub and daily-probe opt-ins. The dedicated DeepSeek status
+check uses a fixed short prompt and an eight-token output limit. The daily probe
+permits one short request per provider per UTC day. TextGenHub browser token
+counts are local estimates. Missing measurements remain unavailable.
 
 For a private development review using the running local monitor, run `npm run dev:local` on the Windows host. This builds the current branch and opens an isolated Chrome window that serves the development assets in that window only. API requests go directly to the existing `127.0.0.1:8765` service. Close the window to end the preview. The normal dashboard and its deployed assets remain unchanged.
 
