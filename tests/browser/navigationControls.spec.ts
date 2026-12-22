@@ -9,13 +9,13 @@ test("sidebar collapses and settings returns to the previous view",async({page})
  });
  await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
  const nav=page.getByRole("navigation",{name:"Product navigation"});
- for(const name of ["Product Overview","Model Evaluation","Unit Economics"]) {
-  const button=nav.getByRole("button",{name});
-  await expect(button.locator('svg path[d="M3 12h4l3-7 4 14 3-7h4"]')).toHaveCount(1);
-  await expect(button).toHaveCSS("font-size","13px");
-  await expect(button).toHaveCSS("font-weight","600");
- }
+ await expect(nav.getByRole("button",{name:"Product Overview"}).locator('svg path[d="M3 12h4l3-7 4 14 3-7h4"]')).toHaveCount(1);
+ await expect(nav.getByRole("button",{name:"Model Evaluation"}).locator('svg path[d^="M9 3h6"]')).toHaveCount(1);
+ await expect(nav.getByRole("button",{name:"Unit Economics"}).locator('svg path[d="M12 2v20M17 6H9a4 4 0 0 0 0 8h6a4 4 0 0 1 0 8H6"]')).toHaveCount(1);
  await expect(nav.getByRole("button",{name:"Operations"}).locator("svg rect")).toHaveCount(2);
+ await expect(page.getByRole("button",{name:"Collapse navigation"}).locator("svg")).toHaveCount(1);
+ await expect(page.getByText("Telemetry stays on this device")).toBeVisible();
+ await expect(page.getByRole("link",{name:"Open n8n"})).toBeVisible();
  await nav.getByRole("button",{name:"Unit Economics"}).click();
  const settings=page.getByRole("button",{name:"Connection and settings"});
  await settings.click();

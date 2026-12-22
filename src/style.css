@@ -186,9 +186,10 @@ table[aria-label="Evaluation results"] td .text-button+.text-button{margin-left:
 .finding-history h3{margin-top:12px}
 
 /* Navigation and connection controls */
-.sidebar-toggle{align-self:flex-end;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--muted);font:inherit;font-size:11px;font-weight:600;cursor:pointer}
-.sidebar-toggle:hover{color:inherit;border-color:var(--muted)}
+.sidebar-toggle{align-self:flex-end;display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--muted);cursor:pointer}
+.direct-brand{margin-bottom:8px}
 .direct-nav svg{flex-shrink:0}
+@media(min-width:761px){.direct-side-bottom{display:grid;justify-items:start}}
 .direct-shell.sidebar-collapsed{grid-template-columns:72px minmax(0,1fr)}
 .sidebar-collapsed .direct-sidebar{padding:18px 10px;align-items:center}
 .sidebar-collapsed .direct-brand{padding:0}
