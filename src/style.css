@@ -238,35 +238,38 @@ table[aria-label="Evaluation results"] td .text-button+.text-button{margin-left:
 @media(max-width:760px){.direct-sidebar>.deployment-status,.deployment-indicator{flex-shrink:0;margin:0 6px}}
 
 /* Development sidebar controls */
-.dev-sidebar-layout .direct-sidebar{min-width:0;min-height:0;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;padding:18px 12px 10px;gap:8px}
-.dev-sidebar-layout .direct-sidebar>nav,.dev-sidebar-layout .direct-side-bottom,.dev-sidebar-layout .deployment-status{min-width:0}
-.dev-sidebar-layout .direct-side-bottom{display:grid;justify-items:start;gap:8px;padding:8px 6px;margin-top:auto}
-.dev-sidebar-layout .telemetry-help{display:block;max-width:100%}
-.dev-sidebar-layout .telemetry-help>small{margin:0;line-height:1.4}
-.dev-sidebar-layout .telemetry-help [role=tooltip]{width:min(190px,100%);box-sizing:border-box;left:0;overflow-wrap:anywhere}
-.dev-sidebar-layout .direct-side-bottom>a{display:block}
-.dev-sidebar-layout .direct-sidebar>.deployment-status{box-sizing:border-box;margin:0 6px;padding:7px 8px;max-width:calc(100% - 12px);font-size:11px;line-height:1.35}
-.dev-sidebar-layout .deployment-status summary{font-size:11px;line-height:1.35}
-.dev-sidebar-layout .deployment-status-body{gap:6px;margin-top:8px;font-size:10px;line-height:1.35;overflow-wrap:anywhere}
-.dev-sidebar-layout .deployment-status-body dl{gap:5px}
-.dev-sidebar-layout .deployment-status-body dt{font-size:10px}
-.dev-sidebar-layout .deployment-status-body dd,.dev-sidebar-layout .deployment-status-body button{font-size:10px;line-height:1.35}
-.dev-sidebar-layout .sidebar-toggle{display:inline-flex;align-items:center;justify-content:center;align-self:flex-end;gap:7px;flex:0 0 auto;min-height:34px;padding:0 8px;margin:0 6px 0 0;border:1px solid transparent;border-radius:8px;color:var(--muted);background:transparent;font-size:12px;font-weight:600;cursor:pointer}
-.dev-sidebar-layout .sidebar-toggle:hover,.dev-sidebar-layout .sidebar-toggle:focus-visible{color:inherit;border-color:var(--border);background:color-mix(in srgb,var(--accent) 8%,transparent)}
-.dev-sidebar-layout .sidebar-toggle svg{flex-shrink:0}
-.dev-sidebar-layout.sidebar-collapsed .sidebar-toggle{align-self:center;width:34px;padding:0;margin:0}
-.dev-sidebar-layout.sidebar-collapsed .direct-sidebar{padding:18px 10px 10px}
-.dev-sidebar-layout.sidebar-collapsed .deployment-indicator{margin:auto 0 0}
-.dev-sidebar-layout.sidebar-collapsed .sidebar-toggle{margin-top:0}
+.sidebar-layout .direct-sidebar{min-width:0;min-height:0;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;padding:18px 12px 10px;gap:8px}
+.sidebar-layout .direct-sidebar>nav,.sidebar-layout .direct-side-bottom,.sidebar-layout .deployment-status{min-width:0}
+.sidebar-layout .direct-side-bottom{display:grid;justify-items:start;gap:8px;padding:8px 6px;margin-top:auto}
+.sidebar-layout .telemetry-help{display:block;max-width:100%}
+.sidebar-layout .telemetry-help>small{margin:0;line-height:1.4}
+.sidebar-layout .telemetry-help [role=tooltip]{width:min(190px,100%);box-sizing:border-box;left:0;overflow-wrap:anywhere}
+.sidebar-layout .direct-side-bottom>a{display:block}
+.sidebar-layout .direct-sidebar>.deployment-status{box-sizing:border-box;margin:0 6px;padding:7px 8px;max-width:calc(100% - 12px);font-size:11px;line-height:1.35}
+.sidebar-layout .deployment-status summary{font-size:11px;line-height:1.35}
+.sidebar-layout .deployment-status-body{gap:6px;margin-top:8px;font-size:10px;line-height:1.35;overflow-wrap:anywhere}
+.sidebar-layout .deployment-status-body dl{gap:5px}
+.sidebar-layout .deployment-status-body dt{font-size:10px}
+.sidebar-layout .deployment-status-body dd,.sidebar-layout .deployment-status-body button{font-size:10px;line-height:1.35}
+.sidebar-layout .sidebar-toggle{display:inline-flex;align-items:center;justify-content:center;align-self:flex-end;gap:7px;flex:0 0 auto;min-height:34px;padding:0 8px;margin:0 6px 0 0;border:1px solid transparent;border-radius:8px;color:var(--muted);background:transparent;font-size:12px;font-weight:600;cursor:pointer}
+.sidebar-layout .sidebar-toggle:hover,.sidebar-layout .sidebar-toggle:focus-visible{color:inherit;border-color:var(--border);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.sidebar-layout .sidebar-toggle svg{flex-shrink:0}
+.sidebar-layout.sidebar-collapsed .sidebar-toggle{align-self:center;width:34px;padding:0;margin:0}
+.sidebar-layout.sidebar-collapsed .direct-sidebar{padding:18px 10px 10px}
+.sidebar-layout.sidebar-collapsed .deployment-indicator{margin:auto 0 0}
+.sidebar-layout.sidebar-collapsed .sidebar-toggle{margin-top:0}
 @media(max-width:760px){
- .dev-sidebar-layout .direct-sidebar{height:auto;overflow:visible;flex-wrap:wrap;white-space:normal;gap:8px}
- .dev-sidebar-layout .direct-sidebar nav{display:flex;flex-wrap:wrap;min-width:0}
- .dev-sidebar-layout .direct-side-bottom{display:grid;margin:0}
- .dev-sidebar-layout .direct-sidebar>.deployment-status{margin:0;max-width:100%}
- .dev-sidebar-layout .sidebar-toggle{margin-left:auto}
- .dev-sidebar-layout.sidebar-collapsed .direct-sidebar{padding:9px 12px;align-items:center}
- .dev-sidebar-layout.sidebar-collapsed .direct-side-bottom{display:none}
- .dev-sidebar-layout.sidebar-collapsed .deployment-indicator{margin:0}
+ .sidebar-layout .direct-sidebar{height:auto;overflow:visible;flex-wrap:wrap;white-space:normal;gap:8px}
+ .sidebar-layout .direct-sidebar nav{display:flex;flex-wrap:wrap;min-width:0}
+ .sidebar-layout .direct-side-bottom{display:grid;margin:0}
+ .sidebar-layout .direct-sidebar>.deployment-status{margin:0;max-width:100%}
+ .sidebar-layout .sidebar-toggle{margin-left:auto}
+ .sidebar-layout.sidebar-collapsed .direct-sidebar{padding:9px 12px;align-items:center}
+ .sidebar-layout.sidebar-collapsed .direct-side-bottom{display:none}
+ .sidebar-layout.sidebar-collapsed .deployment-indicator{margin:0}
 }
-.dev-sidebar-layout .direct-sidebar>*{flex-shrink:0}
-.dev-sidebar-layout.sidebar-collapsed .direct-side-bottom{display:none}
+.sidebar-layout .direct-sidebar>*{flex-shrink:0}
+.sidebar-layout.sidebar-collapsed .direct-side-bottom{display:none}
+
+.sidebar-layout .sidebar-toggle{width:auto;height:auto;max-width:100%;white-space:nowrap}
+.sidebar-layout.sidebar-collapsed .sidebar-toggle{width:34px;height:34px}
