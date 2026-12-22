@@ -250,8 +250,10 @@ table[aria-label="Evaluation results"] td .text-button+.text-button{margin-left:
 .dev-sidebar-layout .deployment-status-body dl{gap:5px}
 .dev-sidebar-layout .deployment-status-body dt{font-size:10px}
 .dev-sidebar-layout .deployment-status-body dd,.dev-sidebar-layout .deployment-status-body button{font-size:10px;line-height:1.35}
-.dev-sidebar-layout .sidebar-toggle{display:grid;place-items:center;align-self:center;flex:0 0 auto;width:34px;height:32px;padding:0;margin:0 0 0;cursor:pointer}
-.dev-sidebar-layout .sidebar-toggle:hover,.dev-sidebar-layout .sidebar-toggle:focus-visible{color:inherit;border-color:var(--accent)}
+.dev-sidebar-layout .sidebar-toggle{display:inline-flex;align-items:center;justify-content:center;align-self:flex-end;gap:7px;flex:0 0 auto;min-height:34px;padding:0 8px;margin:0 6px 0 0;border:1px solid transparent;border-radius:8px;color:var(--muted);background:transparent;font-size:12px;font-weight:600;cursor:pointer}
+.dev-sidebar-layout .sidebar-toggle:hover,.dev-sidebar-layout .sidebar-toggle:focus-visible{color:inherit;border-color:var(--border);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.dev-sidebar-layout .sidebar-toggle svg{flex-shrink:0}
+.dev-sidebar-layout.sidebar-collapsed .sidebar-toggle{align-self:center;width:34px;padding:0;margin:0}
 .dev-sidebar-layout.sidebar-collapsed .direct-sidebar{padding:18px 10px 10px}
 .dev-sidebar-layout.sidebar-collapsed .deployment-indicator{margin:auto 0 0}
 .dev-sidebar-layout.sidebar-collapsed .sidebar-toggle{margin-top:0}
