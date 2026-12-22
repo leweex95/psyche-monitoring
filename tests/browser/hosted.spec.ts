@@ -17,10 +17,10 @@ test("authorized hosted development route connects to the local monitor",async({
  });
  await page.goto("https://leweex95.github.io/psyche-monitoring/dev/");
  const nav=page.getByRole("navigation",{name:"Product navigation"});
- await expect(nav.getByRole("button")).toHaveCount(4);
+ await expect(nav.getByRole("link")).toHaveCount(4);
  await expect(page.getByText("Connected",{exact:true})).toBeVisible();
  for(const section of ["Model Evaluation","Unit Economics","Operations","Product Overview"])
-  await nav.getByRole("button",{name:section,exact:true}).click();
+  await nav.getByRole("link",{name:section,exact:true}).click();
  expect(requests).toContain("/api/session");expect(requests).toContain("/api/direct/state");
 });
 
