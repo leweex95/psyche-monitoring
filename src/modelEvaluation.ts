@@ -1,3 +1,4 @@
+import {parseModelSelection} from "./modelSelection.ts";
 import {browserFailure} from "./liveSafety.ts";
 // Validated native browser evaluation evidence. Never infer billing or model identity.
 export const DAILY_MODEL_SUITES={"conversation":31,"conversation-r1":10,"conversation-moves":12,"extraction-4vd":60,"extraction-4vr":30,"verification-r3":60,"consolidation":70,"longitudinal":1,"longitudinal-r4":1} as const;
@@ -33,6 +34,7 @@ export function parseModelEvaluation(v:unknown,eid:string,terminal=true){
  const o=obj(v),suite=str(o.suite) as ModelSuite;require(Object.hasOwn(MODEL_SUITES,suite));const reduced=o.verification_scope==="reduced";require(o.verification_scope===undefined||reduced);const case_count=reduced?1:MODEL_SUITES[suite],run_id=str(o.run_id);require(/^\d{1,20}$/.test(eid)&&new RegExp("^n8n-eval-"+suite+"-"+eid+"-\\d{13}$").test(run_id));
  require(!reduced||o.full_case_count===MODEL_SUITES[suite]);
  require(o.schema_version===1&&o.workflow_id==="model-evaluation"&&o.mode==="live"&&o.fixture_only===false&&o.provider==="textgenhub.chatgpt"&&o.output_control==="advisory"&&o.output_token_target===1500&&o.max_case_attempts===(reduced?8:80)&&o.max_run_attempts===(reduced?8:600)&&o.case_count===case_count&&o.actual_cost_usd===null);
+ const model_selection=o.model_selection===undefined?null:parseModelSelection(o.model_selection);
  const source=obj(o.source),commit=str(source.commit);require(/^[a-f0-9]{40,64}$/.test(commit)&&typeof source.dirty==="boolean");
  const model_sha256=suite==="longitudinal-r4"?hash(o.model_sha256):null;require(suite==="longitudinal-r4"||o.model_sha256===null);
  const historical_review=suite==="memory-review-4vr"?parseHistoricalReview(o.historical_review):null;
@@ -50,7 +52,7 @@ export function parseModelEvaluation(v:unknown,eid:string,terminal=true){
  const attempts=cases.flatMap(c=>c.attempts),cost=obj(o.browser_cost);require(attempts.length<=(reduced?8:600)&&cost.coverage==="unavailable"&&cost.currency==="USD"&&cost.provider==="textgenhub.chatgpt"&&cost.observed_invocations===attempts.length&&cost.reported_input_tokens===null&&cost.reported_output_tokens===null&&cost.actual_cost_usd===null&&cost.estimated_cost_usd===null);
  const ids=attempts.flatMap(a=>a.invocation_id===null?[]:[a.invocation_id]);require(new Set(ids).size===ids.length);
  const returned_invocations=attempts.filter(a=>a.status==="returned").length,failed_invocations=attempts.filter(a=>a.status==="failed").length,indeterminate_invocations=attempts.filter(a=>a.status==="indeterminate").length;require(cost.returned_invocations===returned_invocations&&cost.failed_invocations===failed_invocations&&cost.indeterminate_invocations===indeterminate_invocations);
- return {schema_version:1 as const,workflow_id:"model-evaluation" as const,suite,run_id,mode:"live" as const,fixture_only:false as const,provider:"textgenhub.chatgpt" as const,output_control:"advisory" as const,output_token_target:1500,verification_scope:reduced?"reduced" as const:"full" as const,case_count,max_case_attempts:reduced?8:80,max_run_attempts:reduced?8:600,execution_status,decision,dataset_sha256:hash(o.dataset_sha256),prompt_bundle_sha256:hash(o.prompt_bundle_sha256),runner_sha256:hash(o.runner_sha256),model_sha256,historical_review,evaluator_version:str(o.evaluator_version),source:{commit,dirty:source.dirty},counts,cases,metrics:metrics(o.metrics),browser_cost:{observed_invocations:attempts.length,returned_invocations,failed_invocations,indeterminate_invocations},actual_cost_usd:null};
+ return {schema_version:1 as const,workflow_id:"model-evaluation" as const,suite,run_id,mode:"live" as const,fixture_only:false as const,provider:"textgenhub.chatgpt" as const,model_selection,output_control:"advisory" as const,output_token_target:1500,verification_scope:reduced?"reduced" as const:"full" as const,case_count,max_case_attempts:reduced?8:80,max_run_attempts:reduced?8:600,execution_status,decision,dataset_sha256:hash(o.dataset_sha256),prompt_bundle_sha256:hash(o.prompt_bundle_sha256),runner_sha256:hash(o.runner_sha256),model_sha256,historical_review,evaluator_version:str(o.evaluator_version),source:{commit,dirty:source.dirty},counts,cases,metrics:metrics(o.metrics),browser_cost:{observed_invocations:attempts.length,returned_invocations,failed_invocations,indeterminate_invocations},actual_cost_usd:null};
 }
 export type ModelEvaluation=ReturnType<typeof parseModelEvaluation>;
 
@@ -58,7 +60,7 @@ type ModelMetric=ModelEvaluation["metrics"][number];
 const comparisonFields=["schema_version","suite","verification_scope","dataset_sha256","prompt_bundle_sha256","evaluator_version","runner_sha256","model_sha256","case_count","provider","output_control","output_token_target","max_case_attempts","max_run_attempts"] as const;
 // Matching benchmark contract does not prove equal served browser models.
 export function compatibleModelEvaluation(a:ModelEvaluation,b:ModelEvaluation){
- return [a,b].every(r=>r.mode==="live"&&!r.fixture_only&&r.execution_status==="completed"&&r.decision==="measured"&&!r.source.dirty&&r.counts.completed===r.case_count&&r.browser_cost.failed_invocations===0&&r.browser_cost.indeterminate_invocations===0)&&comparisonFields.every(k=>a[k]===b[k])&&a.historical_review?.packet_sha256===b.historical_review?.packet_sha256;
+ return [a,b].every(r=>r.mode==="live"&&!r.fixture_only&&r.execution_status==="completed"&&r.decision==="measured"&&!r.source.dirty&&r.counts.completed===r.case_count&&r.browser_cost.failed_invocations===0&&r.browser_cost.indeterminate_invocations===0)&&comparisonFields.every(k=>a[k]===b[k])&&JSON.stringify(a.model_selection)===JSON.stringify(b.model_selection)&&a.historical_review?.packet_sha256===b.historical_review?.packet_sha256;
 }
 export function modelMetricDelta(current:ModelEvaluation,baseline:ModelEvaluation,metric:ModelMetric):number|null{
  if(!compatibleModelEvaluation(current,baseline))return null;

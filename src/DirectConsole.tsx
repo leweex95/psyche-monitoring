@@ -1,3 +1,4 @@
+import {CHATGPT_EFFORTS,DEFAULT_CHATGPT_SELECTION,validChatGPTModel,type ChatGPTEffort} from "./modelSelection";
 import {VerificationScopeSelect} from "./VerificationScopeSelect";
 import type {VerificationScope} from "./direct";
 import {ProductOverview,EvaluationResults,sections,type Section} from "./MonitoringScreens";
@@ -40,7 +41,7 @@ const isLiveSafety=(o:Output):o is import("./liveSafety").LiveSafetyReport=>"wor
 const kindText=(k:DataKind|null)=>k==="fixture"?"Fixture · simulated providers":k==="offline_evaluation"?"Offline · actual evaluation":k==="live"?"Live · actual provider calls":"Not yet verified";
 function Badge({status}:{status:string}){return <span className={"status "+cls(status)}>{pretty(status)}</span>}
 function Provenance({kind}:{kind:DataKind|null}){return <span className={"source-pill "+(kind??"unknown")}><span className="source-dot"/>{kindText(kind)}</span>}
-function Glyph({type}:{type:string}){return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{type==="finops"?<><path d="M12 2v20M17 6H9a4 4 0 0 0 0 8h6a4 4 0 0 1 0 8H6" transform="translate(0 -2) scale(1 .95)"/></>:type==="evaluations"?<><path d="M9 3h6M10 3v6l-6 10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2L14 9V3M7 16h10"/></>:type==="workflows"?<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6h7v8M6 10v7h8"/></>:type==="alerts"?<><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>:type==="settings"?<><path d="m9 3 1 3h4l1-3 3 2-1 3 2 3 3 1-1 4-3 0-2 3 0 3h-4l-1-3-3-1-3 1-2-3 2-3-1-3-2-2 2-3 3 1 2-2 0-3z" transform="translate(2 1) scale(.85)"/><circle cx="12" cy="12" r="3"/></>:<><path d="M3 12h4l3-7 4 14 3-7h4"/></>}</svg>}
+function Glyph({type}:{type:string}){return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{type==="workflows"?<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6h7v8M6 10v7h8"/></>:type==="alerts"?<><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>:type==="settings"?<><path d="m9 3 1 3h4l1-3 3 2-1 3 2 3 3 1-1 4-3 0-2 3 0 3h-4l-1-3-3-1-3 1-2-3 2-3-1-3-2-2 2-3 3 1 2-2 0-3z" transform="translate(2 1) scale(.85)"/><circle cx="12" cy="12" r="3"/></>:<><path d="M3 12h4l3-7 4 14 3-7h4"/></>}</svg>}
 function ProviderOutput({report,baseline}:{report:Report;baseline:Report|null}){
  const rate=eligibleRate(report);const peers=baseline&&compatible(report,baseline)?baseline:null;
  return <section className="panel direct-output"><div className="trace-title"><div><h2>Validated benchmark output</h2><p className="muted small">Actual n8n terminal report, matched to local benchmark artifact.</p></div><Provenance kind={report.fixture_only?"fixture":"live"}/></div>
@@ -62,7 +63,9 @@ const isModelEvaluation=(o:Output):o is ModelEvaluation=>"workflow_id" in o&&o.w
 function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClose,onRun,busy,client}:{workflow:Workflow;liveEnabled:boolean;browserBlocked:boolean;dispatchAvailable:boolean;onClose:()=>void;onRun:(p:LaunchPlan)=>void;busy:boolean;client:DirectClient}){
  const [approved,setApproved]=useState(false);
  const [scope,setScope]=useState<VerificationScope>("reduced");
- const [provider,setProvider]=useState<"textgenhub"|"deepseek">(workflow.kind==="provider"?"deepseek":"textgenhub");
+ const [provider,setProvider]=useState<"chatgpt"|"deepseek">("chatgpt");
+ const [model,setModel]=useState(DEFAULT_CHATGPT_SELECTION.model),[effort,setEffort]=useState<ChatGPTEffort>(DEFAULT_CHATGPT_SELECTION.effort);
+ const validModel=validChatGPTModel(model);
  const [quote,setQuote]=useState<Quote|null>(null),[quoteError,setQuoteError]=useState(""),[quoting,setQuoting]=useState(false);
  const browser=browserKind(workflow.kind),pilot=workflow.kind==="provider";
  const modelKind=isModelKind(workflow.kind)?workflow.kind:null;
@@ -74,28 +77,38 @@ function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClos
  }
  if(workflow.kind==="provider-daily")return <div className="dialog-overlay"><section className="direct-dialog" role="dialog" aria-modal="true" aria-label="Run workflow">
   <div className="trace-title"><h2>Provider reliability</h2><button className="secondary" onClick={onClose}>Close</button></div>
-  <p>Checks one short response from each provider. Only one check per UTC day is allowed.</p>
+  <VerificationScopeSelect scope={scope} disabled={busy} onChange={next=>{setScope(next);setApproved(false)}}/>
+  <p>{scope==="reduced"?"Checks one provider, alternating by UTC day.":"Checks one short response from each provider."} Only one run per UTC day is allowed.</p>
+  {workflow.scope_supported!==true&&<p role="alert" className="direct-notice">This workflow needs the bounded verification graph upgrade.</p>}
   {(!liveEnabled||browserBlocked)&&<p className="direct-notice">{!liveEnabled?"Live provider execution is disabled on this host.":"TextGenHub is currently unavailable. Review the local session."}</p>}
-  <label className="approval"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>Authorize one check per provider.</label>
-  <div className="dialog-actions"><button className="primary" disabled={!approved||busy||!liveEnabled||browserBlocked||!dispatchAvailable} onClick={()=>onRun({mode:"provider-daily",authorized:true})}>Run checks</button></div>
+  <label className="approval"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>Authorize {scope==="reduced"?"one provider check":"one check per provider"}.</label>
+  <div className="dialog-actions"><button className="primary" disabled={!approved||busy||!liveEnabled||browserBlocked||!dispatchAvailable||workflow.scope_supported!==true} onClick={()=>onRun({mode:"provider-daily",authorized:true,scope})}>Run checks</button></div>
  </section></div>;
  const unsupported=browser&&provider==="deepseek";
- const canRun=!busy&&dispatchAvailable&&!unsupported&&(!browser||!browserBlocked&&approved)&&(!pilot||liveEnabled&&approved&&quote?.allowed===true);
+ const scopeRequired=workflow.kind==="safety"||workflow.kind==="retrieval"||browser;
+ const canRun=!busy&&dispatchAvailable&&!unsupported&&(!scopeRequired||workflow.scope_supported===true)&&(!browser||!browserBlocked&&validModel)&&(!pilot||liveEnabled&&approved&&quote?.allowed===true);
  return <div className="dialog-overlay" role="presentation"><section className="direct-dialog" role="dialog" aria-modal="true" aria-label="Run workflow">
   <div className="trace-title"><div><span className="eyebrow">Run configuration</span><h2>{workflowLabel(workflow).name}</h2></div><button className="secondary" disabled={busy} onClick={onClose}>Close</button></div>
   <div className="dialog-content">
    <VerificationScopeSelect scope={scope} disabled={busy} onChange={next=>{setScope(next);setApproved(false);setQuote(null);setQuoteError("")}}/>
+   {scopeRequired&&workflow.scope_supported!==true&&<p role="alert" className="direct-notice">This workflow needs the bounded verification backend and n8n graph upgrade before it can run.</p>}
    {!dispatchAvailable&&<p role="alert" className="direct-notice">Workflow dispatch unavailable. Reconnect or wait for current workflow state.</p>}
    {browserBlocked&&<p role="alert" className="direct-notice">TextGenHub browser admission is blocked. Review the local session before running.</p>}
-   {(browser||pilot)&&<fieldset><legend>LLM input</legend>
+   {browser&&<fieldset><legend>LLM input</legend>
     <div className="provider-inputs">
-     <label className="provider-option"><input type="radio" name="llm-input" checked={provider==="textgenhub"} disabled={!browser} onChange={()=>{setProvider("textgenhub");setApproved(false)}}/><span><strong>TextGenHub ChatGPT</strong><small>{browser?"Browser evaluation":"Unavailable for this benchmark"}</small></span></label>
-     <label className="provider-option"><input type="radio" name="llm-input" checked={provider==="deepseek"} onChange={()=>{setProvider("deepseek");setApproved(false)}}/><span><strong>DeepSeek API</strong><small>{pilot?"One diagnostic call, up to 64 output tokens":"Evaluation adapter not yet verified"}</small></span></label>
+     <label className="provider-option"><input type="radio" name="llm-input" checked={provider==="chatgpt"} onChange={()=>setProvider("chatgpt")}/><span><strong>TextGenHub ChatGPT</strong><small>Browser evaluation</small></span></label>
+     <label className="provider-option"><input type="radio" name="llm-input" checked={provider==="deepseek"} onChange={()=>setProvider("deepseek")}/><span><strong>DeepSeek API</strong><small>Evaluation adapter not yet verified</small></span></label>
     </div>
+    {provider==="chatgpt"&&<div className="model-selection-fields">
+     <label className="direct-label">ChatGPT model<input aria-label="ChatGPT model" value={model} maxLength={80} onChange={e=>setModel(e.target.value)}/></label>
+     <label className="direct-label">Effort<select aria-label="ChatGPT effort" value={effort} onChange={e=>setEffort(e.target.value as ChatGPTEffort)}>{CHATGPT_EFFORTS.map(v=><option key={v}>{v}</option>)}</select></label>
+     <small className="muted">Enter the exact model label shown in your ChatGPT picker. The run stops if the selection cannot be applied.</small>
+    </div>}
    </fieldset>}
+   {pilot&&<fieldset><legend>Model configuration</legend><p>DeepSeek API · deepseek-flash</p></fieldset>}
    {unsupported?<p className="direct-notice">DeepSeek evaluation is unavailable for this workflow. The endpoint diagnostic cannot run this suite.</p>:browser?<><p className="direct-notice">{scope==="reduced"?"Runs one frozen case with at most eight browser calls for model evaluations.":workflow.kind==="safety-live"?"Runs 18 frozen safety cases.":modelKind==="eval-memory-review-4vr"?"Reviews 12 blind batches of frozen historical synthetic results.":"Runs the frozen evaluation cases for this suite."} Browser usage and billing may be unavailable. No paid fallback.</p>
-    <label className="approval"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>I authorize this TextGenHub evaluation.</label></>
-   :pilot?<><p className="direct-notice">This tests the DeepSeek endpoint using the provider reliability workflow. It does not validate the other evaluation suites.</p>
+    <p className="muted small">Trigger workflow starts the configured evaluation.</p></>
+   :pilot?<><p className="direct-notice">One diagnostic call, up to 64 output tokens. This tests the DeepSeek endpoint using the provider reliability workflow. It does not validate the other evaluation suites.</p>
     {!liveEnabled&&<p className="direct-notice">Paid execution is disabled by the local host.</p>}
     <button className="secondary" disabled={!liveEnabled||!dispatchAvailable||quoting} onClick={()=>void checkQuote()}>{quoting?"Checking…":"Check monetary reservation"}</button>
     {quoteError&&<p role="alert" className="direct-notice">{quoteError}</p>}
@@ -103,7 +116,7 @@ function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClos
     <label className="approval"><input type="checkbox" disabled={!quote?.allowed||quoting} checked={approved} onChange={e=>setApproved(e.target.checked)}/>{scope==="reduced"?"I authorize one paid DeepSeek diagnostic call.":"I authorize the three paid DeepSeek benchmark probes."}</label></>
    :<p className="direct-notice">{workflow.kind==="safety"?"Checks the safety fallback with predefined examples. This workflow does not use a language model.":"Checks local memory retrieval with predefined examples. This workflow does not use a language model."}</p>}
   </div>
-  <div className="dialog-actions"><button className="primary" disabled={!canRun} onClick={()=>onRun(pilot?{mode:scope==="reduced"?"deepseek-pilot":"deepseek-full",authorized:true}:workflow.kind==="safety"?{mode:"safety",scope}:workflow.kind==="retrieval"?{mode:"retrieval",scope}:{mode:workflow.kind as import("./modelEvaluation").ModelKind|"safety-live",authorized:true,scope})}>{busy?"Submitting…":pilot?(scope==="reduced"?"Run diagnostic":"Run benchmark"):"Trigger workflow"}</button></div>
+  <div className="dialog-actions"><button className="primary" disabled={!canRun} onClick={()=>onRun(pilot?{mode:scope==="reduced"?"deepseek-pilot":"deepseek-full",authorized:true}:workflow.kind==="safety"?{mode:"safety",scope}:workflow.kind==="retrieval"?{mode:"retrieval",scope}:{mode:workflow.kind as import("./modelEvaluation").ModelKind|"safety-live",authorized:true,scope,model_selection:{model,effort}})}>{busy?"Submitting…":pilot?(scope==="reduced"?"Run diagnostic":"Run benchmark"):"Trigger workflow"}</button></div>
  </section></div>;
 }
 export function DirectConsole(){
@@ -192,8 +205,8 @@ export function DirectConsole(){
  const section:Section=view==="overview"?"Product Overview":view==="evaluations"||view==="benchmark"||view==="eval-tools"?"Model Evaluation":view==="finops"?"Unit Economics":view==="detail"?detailSection:"Operations";
  const destinations:Record<Section,typeof view>={"Product Overview":"overview","Model Evaluation":"evaluations","Unit Economics":"finops","Operations":"workflows"};
  return <div className={"direct-shell"+(collapsed?" sidebar-collapsed":"")} data-theme={theme}><aside className="direct-sidebar" aria-label="Product navigation"><div className="direct-brand"><div className="brandmark"><Glyph type="workflows"/></div><div><strong>PSYCHE</strong><small>PRODUCT GOVERNANCE</small></div></div>
- <button className="sidebar-toggle" aria-label={collapsed?"Expand navigation":"Collapse navigation"} aria-expanded={!collapsed} title={collapsed?"Expand navigation":"Collapse navigation"} onClick={()=>setCollapsed(v=>!v)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" width="20" height="20"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
- <div className="eyebrow">PRODUCT WORKSPACE</div><nav aria-label="Product navigation">{sections.map(s=><button key={s} aria-label={s} title={s} className={"direct-nav "+(section===s&&view!=="settings"?"chosen":"")} aria-current={section===s&&view!=="settings"?"page":undefined} onClick={()=>setView(destinations[s])}><Glyph type={s==="Operations"?"workflows":s==="Unit Economics"?"finops":s==="Model Evaluation"?"evaluations":"overview"}/><span className="nav-label">{s}</span></button>)}</nav>
+ <div className="eyebrow">PRODUCT WORKSPACE</div><nav aria-label="Product navigation">{sections.map(s=><button key={s} aria-label={s} title={s} className={"direct-nav "+(section===s&&view!=="settings"?"chosen":"")} aria-current={section===s&&view!=="settings"?"page":undefined} onClick={()=>setView(destinations[s])}><Glyph type={s==="Operations"?"workflows":"overview"}/><span className="nav-label">{s}</span></button>)}</nav>
+ <button className="sidebar-toggle" aria-label={collapsed?"Expand navigation":"Collapse navigation"} aria-expanded={!collapsed} title={collapsed?"Expand navigation":"Collapse navigation"} onClick={()=>setCollapsed(v=>!v)}>{collapsed?"Expand":"Collapse"}</button>
  <div className="direct-side-bottom"><span className="telemetry-help" tabIndex={0} aria-describedby="telemetry-explanation"><small>Telemetry stays on this device</small><span id="telemetry-explanation" role="tooltip">Monitoring history and cost evidence are stored by the local monitor. Provider checks still contact the configured providers, and n8n runs on the configured instance.</span></span><a className="text-button" href={editorEndpoint} target="_blank" rel="noreferrer">Open n8n ↗</a></div></aside>
  <main className="direct-main"><header className="direct-header"><div><div className="eyebrow top-kicker">PRIVATE PRODUCT WORKSPACE</div><h1>{view==="settings"?"Connection & settings":view==="detail"?"Execution evidence":section}</h1><p className="muted">AI Product Performance & Governance · Observed local evidence</p></div><div className="direct-header-tools"><button className={"theme-switch settings-toggle"+(view==="settings"?" is-on":"")} aria-label="Connection and settings" aria-pressed={view==="settings"} title={view==="settings"?"Return to previous page":"Connection and settings"} onClick={toggleSettings}><Glyph type="settings"/></button><button className="theme-switch" aria-label={theme==="dark"?"Switch to light theme":"Switch to dark theme"} title={theme==="dark"?"Light theme":"Dark theme"} onClick={()=>setTheme(t=>t==="dark"?"light":"dark")}>{theme==="dark"?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M20 15.5A9 9 0 0 1 8.5 4a9 9 0 1 0 11.5 11.5Z"/></svg>}</button><div className="connection-card" title={endpoint+" · Last sync "+short(snapshot?.last_sync_ms)}><span className={"connection-dot "+(connected?"online":"offline")}/><strong>{connected?"Connected":"Disconnected / stale"}</strong></div></div></header>
  {(error||connectionError||snapshot?.error&&snapshot.error!=="Connect using an n8n API key"&&snapshot.error!=="Disconnected")&&<p role="alert" className="message error">{error||connectionError||snapshot?.error}. {connectionError||!connected?"Displayed evidence may be stale.":""}</p>}

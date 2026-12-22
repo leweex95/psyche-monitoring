@@ -4,9 +4,9 @@ test("select all queues available workflows and exposes provider limitations",as
  test.setTimeout(90000);
  const launches:{workflow_id:string;mode:string;created_ms:number;status:string;execution_id:string}[]=[];
  const workflows=[
-  {id:"a",name:"Safety · Managed",kind:"safety",active:true,managed:true,schedule:false,latest:null},
-  {id:"b",name:"Retrieval · Managed",kind:"retrieval",active:true,managed:true,schedule:false,latest:null},
-  {id:"c",name:"Conversation · Managed",kind:"eval-conversation",active:true,managed:true,schedule:false,latest:null},
+  {id:"a",name:"Safety · Managed",kind:"safety",active:true,managed:true,scope_supported:true,schedule:false,latest:null},
+  {id:"b",name:"Retrieval · Managed",kind:"retrieval",active:true,managed:true,scope_supported:true,schedule:false,latest:null},
+  {id:"c",name:"Conversation · Managed",kind:"eval-conversation",active:true,managed:true,scope_supported:true,schedule:false,latest:null},
   {id:"d",name:"My workflow",kind:null,active:false,managed:false,schedule:false,latest:null}
  ];
  await page.route("http://127.0.0.1:8765/**",async route=>{
@@ -32,10 +32,10 @@ test("select all queues available workflows and exposes provider limitations",as
  const table=page.getByRole("table",{name:"Workflow control table"});
  await table.getByRole("row",{name:/Conversation quality/}).getByRole("button",{name:"Run",exact:true}).click();
  const config=page.getByRole("dialog",{name:"Run workflow"});
- await expect(config.getByLabel("TextGenHub ChatGPT")).toBeChecked();
- await config.getByLabel("DeepSeek API").check();
- await expect(config.getByText(/DeepSeek evaluation is unavailable/)).toBeVisible();
- await expect(config.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
+ await expect(config.getByRole("radio",{name:/TextGenHub ChatGPT/})).toBeChecked();
+ await expect(config.getByLabel("ChatGPT model")).toHaveValue("GPT-6 Luna");
+ await expect(config.getByLabel("ChatGPT effort")).toHaveValue("Medium");
+ await expect(config.getByRole("button",{name:"Trigger workflow"})).toBeEnabled();
  await config.getByRole("button",{name:"Close"}).click();
  await table.getByRole("checkbox",{name:"Select all available workflows in view"}).check();
  await expect(page.getByText("3 selected")).toBeVisible();
