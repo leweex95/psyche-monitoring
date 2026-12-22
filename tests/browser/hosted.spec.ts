@@ -73,7 +73,7 @@ test("development deployment status separates unreleased and unmerged commits an
  await page.getByRole("button",{name:"Collapse navigation"}).click();
  const indicator=page.getByRole("button",{name:/Dev \/ prod mismatch/});
  await expect(indicator).toHaveClass(/deployment-mismatch/);
- const expand=page.getByRole("button",{name:"Expand navigation"});
+ const expand=page.getByRole("button",{name:"Expand navigation",exact:true});
  await expect(expand.locator("svg")).toBeVisible();
  await expect(expand.getByText("Collapse navigation")).toHaveCount(0);
  const compact=await dimensions();
