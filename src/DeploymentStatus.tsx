@@ -37,7 +37,7 @@ async function latestDeployment():Promise<Health|null> {
 }
 type Status={pins:Pins;master:string|null;changes:ReturnType<typeof deploymentChanges>|null;
   health:Health|null;runsAvailable:boolean};
-export function DeploymentStatus() {
+export function DeploymentStatus({collapsed=false,onExpand}:{collapsed?:boolean;onExpand?:()=>void}) {
   const [status,setStatus]=useState<Status|null>(null);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState(false);
@@ -73,9 +73,14 @@ export function DeploymentStatus() {
     return()=>window.clearInterval(timer);
   },[refresh]);
   const sha=(s:string)=> <a href={repo+"/commit/"+s} target="_blank" rel="noreferrer"><code>{s.slice(0,12)}</code></a>;
-  return <details className="panel deployment-status" open>
-    <summary>Deployment status {status?.changes?.unreleased?"· "+status.changes.unreleased+" commits awaiting production":""}</summary>
+  const mismatch=!!status&&status.pins.production!==status.pins.development.sha;
+  if(collapsed)return <button type="button" className={"deployment-indicator"+(mismatch?" deployment-mismatch":"")} onClick={onExpand} title={mismatch?"Dev / prod mismatch - expand navigation for deployment status":"Expand navigation for deployment status"} aria-label={mismatch?"Dev / prod mismatch. Expand navigation for deployment status":"Expand navigation for deployment status"}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 9v5m0 3v1"/></svg>
+  </button>;
+  return <details className={"deployment-status"+(mismatch?" deployment-mismatch":"")}>
+    <summary>Deployment status {mismatch?"· Dev / prod mismatch":""}</summary>
     <div className="deployment-status-body">
+      {mismatch&&<p>Review for the next production deployment.</p>}
       {status?<><dl>
         <div><dt>Production deployed</dt><dd>{sha(status.pins.production)}</dd></div>
         <div><dt>Current master</dt><dd>{status.master?sha(status.master):"Unavailable"}</dd></div>

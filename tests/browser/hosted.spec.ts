@@ -45,11 +45,42 @@ test("development deployment status separates unreleased and unmerged commits an
  });
  await page.route("http://127.0.0.1:8765/**",route=>route.fulfill({status:503,headers:{"access-control-allow-origin":"https://leweex95.github.io"}}));
  await page.goto("https://leweex95.github.io/psyche-monitoring/dev/");
+ await page.setViewportSize({width:1280,height:900});
+ const status=page.locator("aside .deployment-status");
+ await expect(status).toHaveClass(/deployment-mismatch/);
+ await status.locator("summary").click();
+ await expect(page.getByText("Review for the next production deployment.")).toBeVisible();
  await expect(page.getByText("3 merged commits awaiting production.")).toBeVisible();
  await expect(page.getByText("2 development commits are not on master.")).toBeVisible();
  await expect(page.getByRole("link",{name:"Run #123"})).toHaveAttribute("href","https://github.com/leweex95/psyche-monitoring/actions/runs/123");
  await expect(page.getByText("Latest deployment succeeded")).toBeVisible();
  await expect(page.getByRole("link",{name:master.slice(0,12)})).toBeVisible();
+ const sidebar=page.locator(".dev-sidebar-layout .direct-sidebar");
+ const dimensions=()=>sidebar.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight,scrollHeight:el.scrollHeight}));
+ const expanded=await dimensions();
+ expect(expanded.scrollWidth).toBeLessThanOrEqual(expanded.width);
+ expect(expanded.scrollHeight).toBeLessThanOrEqual(expanded.height);
+ const telemetry=await page.getByText("Telemetry stays on this device").boundingBox();
+ const n8n=await page.getByRole("link",{name:/Open n8n/}).boundingBox();
+ expect(n8n!.y).toBeGreaterThan(telemetry!.y);
+ const toggle=page.getByRole("button",{name:"Collapse navigation"});
+ await expect(toggle.getByText("Collapse navigation")).toBeVisible();
+ const toggleBox=await toggle.boundingBox();
+ const sidebarBox=await sidebar.boundingBox();
+ expect(sidebarBox!.y+sidebarBox!.height-toggleBox!.y-toggleBox!.height).toBeLessThanOrEqual(12);
+ expect(sidebarBox!.x+sidebarBox!.width-toggleBox!.x-toggleBox!.width).toBeLessThanOrEqual(22);
+
+ await page.getByRole("button",{name:"Collapse navigation"}).click();
+ const indicator=page.getByRole("button",{name:/Dev \/ prod mismatch/});
+ await expect(indicator).toHaveClass(/deployment-mismatch/);
+ const expand=page.getByRole("button",{name:"Expand navigation",exact:true});
+ await expect(expand.locator("svg")).toBeVisible();
+ await expect(expand.getByText("Collapse navigation")).toHaveCount(0);
+ const compact=await dimensions();
+ expect(compact.scrollWidth).toBeLessThanOrEqual(compact.width);
+ expect(compact.scrollHeight).toBeLessThanOrEqual(compact.height);
+ await indicator.click();
+ await expect(page.locator("aside .deployment-status")).toBeVisible();
 });
 test("unauthorized origins show the private access notice",async({page})=>{
  await page.route("https://example.com/**",async route=>{
