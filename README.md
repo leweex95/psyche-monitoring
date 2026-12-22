@@ -8,12 +8,12 @@ The four sections are Product Overview, Model Evaluation, Unit Economics and Ope
 
 ## Local development
 
-The `feature/workflow-control-dev` branch builds a Pages preview at
-`https://leweex95.github.io/psyche-monitoring/dev/`. Its deployment requires the
-`github-pages` environment to allow that branch. The build preserves the master
-site at the root and publishes the feature build under `dev/`. A later production
-deployment can replace the preview, which can be restored by rerunning the dev
-workflow. Private operations use the exact local monitor origin described below.
+Develop on a feature branch and open one PR against `master`. After the deployment
+migration is activated, select a trusted branch using the manual development
+operation in the [deployment runbook](docs/DEPLOYMENT.md). The shared preview is
+at `https://leweex95.github.io/psyche-monitoring/dev/`. PRs produce offline
+preview artifacts in CI. Private operations use the exact local monitor origin
+described below.
 
 Daily provider checks are installed locally from Connection & settings after the
 matching Psyche monitor is updated. The n8n host requires live, TextGenHub,
@@ -58,7 +58,11 @@ Refer to Psyche's [provider architecture](https://github.com/leweex95/psyche/blo
 
 ## Deployment
 
-In repository Settings > Pages, select GitHub Actions as the source. The master workflow builds, tests and publishes the static dashboard. The public bundle contains no reports or credentials. A local Psyche monitor is required to populate it; the static site alone cannot access n8n.
+In repository Settings > Pages, select GitHub Actions as the source. See the
+[deployment runbook](docs/DEPLOYMENT.md) for protection rules, initialization,
+manual deployments and recovery. The public bundle contains no private reports or
+credentials. A local Psyche monitor is required to populate it; the static site
+alone cannot access n8n.
 
 Historical local fixture bridge (PR #2) has been superseded by the native n8n monitor and owner-authored Pages dashboard. The old fixture dispatch UI and public report synchronization remain retired. Browser tests verify that untrusted origins cannot access local monitoring.
 

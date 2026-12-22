@@ -186,8 +186,8 @@ table[aria-label="Evaluation results"] td .text-button+.text-button{margin-left:
 .finding-history h3{margin-top:12px}
 
 /* Navigation and connection controls */
-.sidebar-toggle{align-self:flex-end;display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--muted);cursor:pointer}
-.direct-brand{margin-bottom:8px}
+.sidebar-toggle{align-self:flex-end;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--muted);font:inherit;font-size:11px;font-weight:600;cursor:pointer}
+.sidebar-toggle:hover{color:inherit;border-color:var(--muted)}
 .direct-nav svg{flex-shrink:0}
 .direct-shell.sidebar-collapsed{grid-template-columns:72px minmax(0,1fr)}
 .sidebar-collapsed .direct-sidebar{padding:18px 10px;align-items:center}
@@ -201,5 +201,23 @@ table[aria-label="Evaluation results"] td .text-button+.text-button{margin-left:
 .telemetry-help [role=tooltip]{display:none;position:absolute;bottom:calc(100% + 6px);left:0;width:235px;z-index:20;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:#182638;color:#eef5ff;font-size:12px;line-height:1.5;box-shadow:0 6px 20px #0005}
 .telemetry-help:hover [role=tooltip],.telemetry-help:focus [role=tooltip]{display:block}
 @media(max-width:760px){.direct-shell.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}.direct-sidebar .sidebar-toggle{flex-shrink:0}.sidebar-collapsed .direct-sidebar{justify-content:flex-start}.sidebar-collapsed .direct-sidebar nav{display:flex}}
+
+
+/* Executive summary cards */
+.executive-card{position:relative;isolation:isolate;overflow:hidden;transition:background .22s ease,border-color .22s ease,box-shadow .22s ease,transform .22s ease;align-content:start}
+.executive-card::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--accent) 22%,transparent),transparent 68%);opacity:0;transition:opacity .22s ease}
+.executive-card:hover,.executive-card:focus-within{border-color:color-mix(in srgb,var(--accent) 65%,var(--border));background:color-mix(in srgb,var(--accent) 6%,var(--panel));box-shadow:0 8px 24px color-mix(in srgb,var(--accent) 15%,transparent);transform:translateY(-3px)}
+.executive-card:hover::before,.executive-card:focus-within::before{opacity:1}
+.executive-card .card-description{font-size:13px;line-height:1.45}
+.executive-card .text-button{align-self:end}
+@media(prefers-reduced-motion:reduce){.executive-card:hover,.executive-card:focus-within{transform:none}.executive-card::before{transition:none}}
+
+.deployment-status{margin:12px auto;max-width:1500px}
+.deployment-status summary{cursor:pointer;font-weight:650}
+.deployment-status-body{display:grid;gap:8px;margin-top:12px}
+.deployment-status-body dl{display:flex;gap:12px 28px;flex-wrap:wrap;margin:0}
+.deployment-status-body dt{color:var(--muted);font-size:12px}
+.deployment-status-body dd,.deployment-status-body p{margin:0}
+.deployment-status-body .text-button{justify-self:start}
 
 .model-selection-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;margin-top:12px}.model-selection-fields small{grid-column:1/-1}
