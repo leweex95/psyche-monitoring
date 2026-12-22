@@ -68,7 +68,7 @@ const modelMetric={name:"curated_retrieval_accuracy",value:0.5,unit:"ratio",evid
    const names=phase==="before"?["Overview","Evaluations","FinOps","Workflows"]:["Product Overview","Model Evaluation","Unit Economics","Operations"];
    for(const [index,name] of names.entries()){
     if(phase==="before")await page.locator(".direct-sidebar").getByRole("button",{name,exact:true}).click();
-    else await page.getByRole("navigation",{name:"Product navigation"}).getByRole("button",{name,exact:true}).click();
+    else await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name,exact:true}).click();
     await expect(page.locator("main h1")).toBeVisible();
     if(phase==="after"&&state==="connected"&&index===1)await expect(page.getByRole("table",{name:"Evaluation results"})).toBeVisible();
     if(phase==="after"&&state==="connected"&&index===2)await expect(page.getByRole("table",{name:"FinOps run history"})).toBeVisible();

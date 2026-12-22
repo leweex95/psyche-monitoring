@@ -286,3 +286,5 @@ table[aria-label="Evaluation results"] td .text-button+.text-button{margin-left:
 .provider-results th,.provider-results td{vertical-align:middle;white-space:nowrap}
 .provider-results .provider-day-start:not(:first-child)>*{border-top:1px solid var(--border)}
 .direct-shell[data-theme=light] .control-outcome.inconclusive,.direct-shell[data-theme=light] .control-outcome.attention{color:#875a16}
+
+.direct-nav{text-decoration:none}

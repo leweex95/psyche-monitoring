@@ -13,7 +13,7 @@ test("daily provider evidence is charted and links only matched executions",asyn
   return route.fulfill({response:await route.fetch({url:"http://127.0.0.1:4173"+path})});
  });
  await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
- await page.getByRole("navigation",{name:"Product navigation"}).getByRole("button",{name:"Operations",exact:true}).click();
+ await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();
  const chart=page.getByRole("region",{name:"Provider latency chart"});
  await expect(chart.getByRole("heading",{name:"Daily provider reliability"})).toBeVisible();
  const table=chart.getByRole("table",{name:"Daily provider checks"});

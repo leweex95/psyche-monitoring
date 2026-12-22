@@ -2,6 +2,7 @@ import {CHATGPT_EFFORTS,DEFAULT_CHATGPT_SELECTION,validChatGPTModel,type ChatGPT
 import {VerificationScopeSelect} from "./VerificationScopeSelect";
 import type {VerificationScope} from "./direct";
 import {ProductOverview,EvaluationResults,sections,type Section} from "./MonitoringScreens";
+import {sectionFromPath,sectionPath} from "./dashboardRoutes";
 import {BenchmarkPortfolio} from "./BenchmarkPortfolio";
 import {n8nEditorOrigin} from "./origin";
 import {useEffect,useRef,useState} from "react";
@@ -123,7 +124,18 @@ function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClos
 export function DirectConsole({showDeploymentStatus=false}:{showDeploymentStatus?:boolean}){
  const client=useRef(new DirectClient()).current;
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
- const [view,setView]=useState<"overview"|"workflows"|"detail"|"executions"|"evaluations"|"benchmark"|"finops"|"alerts"|"settings"|"eval-tools">("overview");
+ const destinations:Record<Section,"overview"|"evaluations"|"finops"|"workflows">={"Product Overview":"overview","Model Evaluation":"evaluations","Unit Economics":"finops","Operations":"workflows"};
+ const [view,setView]=useState<"overview"|"workflows"|"detail"|"executions"|"evaluations"|"benchmark"|"finops"|"alerts"|"settings"|"eval-tools">(()=>destinations[sectionFromPath(window.location.pathname)]);
+ useEffect(()=>{
+  const restore=()=>setView(destinations[sectionFromPath(window.location.pathname)]);
+  window.addEventListener("popstate",restore);
+  return()=>window.removeEventListener("popstate",restore);
+ },[]);
+ function navigateSection(section:Section){
+  const path=sectionPath(section,window.location.pathname);
+  if(window.location.pathname!==path)window.history.pushState(null,"",path);
+  setView(destinations[section]);
+ }
  const [theme,setTheme]=useState<"dark"|"light">("dark");
  const [collapsed,setCollapsed]=useState(false);
  const previousView=useRef<typeof view>("overview");
@@ -204,9 +216,8 @@ export function DirectConsole({showDeploymentStatus=false}:{showDeploymentStatus
  if(!selectedRow?.workflow_fingerprint||candidate?.workflow_fingerprint!==selectedRow.workflow_fingerprint)throw Error("Workflow versions differ or are unknown");
  const result=await client.inspect(eid);const report=result.detail?.output;if(report&&!isSafety(report)&&!isRetrieval(report)&&!isModelEvaluation(report)&&!isLiveSafety(report))setBaseline(report)}catch(e){setError(e instanceof Error?e.message:"Baseline unavailable")}}
  const section:Section=view==="overview"?"Product Overview":view==="evaluations"||view==="benchmark"||view==="eval-tools"?"Model Evaluation":view==="finops"?"Unit Economics":view==="detail"?detailSection:"Operations";
- const destinations:Record<Section,typeof view>={"Product Overview":"overview","Model Evaluation":"evaluations","Unit Economics":"finops","Operations":"workflows"};
  return <div className={"direct-shell"+(collapsed?" sidebar-collapsed":"")+" sidebar-layout"+(showDeploymentStatus?" dev-sidebar-layout":"")} data-theme={theme}><aside className="direct-sidebar" aria-label="Product navigation"><div className="direct-brand"><div className="brandmark"><Glyph type="workflows"/></div><div><strong>PSYCHE</strong><small>PRODUCT GOVERNANCE</small></div></div>
- <div className="eyebrow">PRODUCT WORKSPACE</div><nav aria-label="Product navigation">{sections.map(s=><button key={s} aria-label={s} title={s} className={"direct-nav "+(section===s&&view!=="settings"?"chosen":"")} aria-current={section===s&&view!=="settings"?"page":undefined} onClick={()=>setView(destinations[s])}><Glyph type={s==="Operations"?"workflows":s==="Unit Economics"?"finops":s==="Model Evaluation"?"evaluations":"overview"}/><span className="nav-label">{s}</span></button>)}</nav>
+ <div className="eyebrow">PRODUCT WORKSPACE</div><nav aria-label="Product navigation">{sections.map(s=><a key={s} href={sectionPath(s,window.location.pathname)} aria-label={s} title={s} className={"direct-nav "+(section===s&&view!=="settings"?"chosen":"")} aria-current={section===s&&view!=="settings"?"page":undefined} onClick={e=>{if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();navigateSection(s)}}><Glyph type={s==="Operations"?"workflows":s==="Unit Economics"?"finops":s==="Model Evaluation"?"evaluations":"overview"}/><span className="nav-label">{s}</span></a>)}</nav>
 
  <div className="direct-side-bottom"><span className="telemetry-help" tabIndex={0} aria-describedby="telemetry-explanation"><small>Telemetry stays on this device</small><span id="telemetry-explanation" role="tooltip">Monitoring history and cost evidence are stored by the local monitor. Provider checks still contact the configured providers, and n8n runs on the configured instance.</span></span><a className="text-button" href={editorEndpoint} target="_blank" rel="noreferrer">Open n8n ↗</a></div>{showDeploymentStatus&&<DeploymentStatus collapsed={collapsed} onExpand={()=>setCollapsed(false)}/>}<button type="button" className="sidebar-toggle" aria-label={collapsed?"Expand navigation":"Collapse navigation"} aria-expanded={!collapsed} title={collapsed?"Expand navigation":"Collapse navigation"} onClick={()=>setCollapsed(v=>!v)}><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/><path d={collapsed?"m13 9 3 3-3 3":"m16 9-3 3 3 3"}/></svg>{!collapsed&&<span>Collapse navigation</span>}</button></aside>
  <main className="direct-main"><header className="direct-header"><div><div className="eyebrow top-kicker">PRIVATE PRODUCT WORKSPACE</div><h1>{view==="settings"?"Connection & settings":view==="detail"?"Execution evidence":section}</h1><p className="muted">AI Product Performance & Governance · Observed local evidence</p></div><div className="direct-header-tools"><button className={"theme-switch settings-toggle"+(view==="settings"?" is-on":"")} aria-label="Connection and settings" aria-pressed={view==="settings"} title={view==="settings"?"Return to previous page":"Connection and settings"} onClick={toggleSettings}><Glyph type="settings"/></button><button className="theme-switch" aria-label={theme==="dark"?"Switch to light theme":"Switch to dark theme"} title={theme==="dark"?"Light theme":"Dark theme"} onClick={()=>setTheme(t=>t==="dark"?"light":"dark")}>{theme==="dark"?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M20 15.5A9 9 0 0 1 8.5 4a9 9 0 1 0 11.5 11.5Z"/></svg>}</button><div className="connection-card" title={endpoint+" · Last sync "+short(snapshot?.last_sync_ms)}><span className={"connection-dot "+(connected?"online":"offline")}/><strong>{connected?"Connected":"Disconnected / stale"}</strong></div></div></header>
