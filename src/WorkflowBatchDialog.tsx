@@ -1,3 +1,4 @@
+import {useEscapeClose} from "./useEscapeClose";
 import {useEffect,useRef,useState} from "react";
 import {type DirectClient,type LaunchPlan,type Snapshot,type Workflow,type VerificationScope,workflowLaunchAvailable} from "./direct";
 import {usesLlm,workflowLabel} from "./workflowCatalog";
@@ -17,6 +18,7 @@ export function WorkflowBatchDialog({client,workflows,deepseekStatus,onClose,onF
  const [settings,setSettings]=useState<Record<string,EvaluationSettings>>(()=>Object.fromEntries(workflows.map(w=>[w.id,defaultEvaluationSettings()])));
  const [messages,setMessages]=useState<string[]>([]),[progress,setProgress]=useState("");
  const stop=useRef(false),mounted=useRef(true);
+ useEscapeClose(()=>{stop.current=true;if(running)onFinished();onClose()});
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;stop.current=true}},[]);
  const valid=workflows.every(w=>!usesLlm(w.kind)||validEvaluationSettings(settings[w.id])&&(settings[w.id].provider!=="deepseek"||deepseekStatus?.ready===true));
  const log=(s:string)=>{if(mounted.current)setMessages(m=>[...m,s])};
@@ -29,6 +31,7 @@ export function WorkflowBatchDialog({client,workflows,deepseekStatus,onClose,onF
     const config=settings[w.id],scope=config.scope;
     const label=workflowLabel(w).name,plan=standardPlan(w,scope,config);
     const before=await client.state();
+    if(!mounted.current||stop.current)break;
     if(!plan||w.scope_supported!==true||!workflowLaunchAvailable(before,w,true,false)||isBrowserWorkflow(w)&&(config.provider==="deepseek"?!before.deepseek_evaluation?.ready:browserAdmissionBlocked(before)))throw Error(label+" requires an available, upgraded verification workflow.");
     if(before.workflows.some(x=>x.managed&&x.latest&&["new","running","waiting"].includes(x.latest.status)))throw Error("Another workflow is active.");
     const prior=new Set(before.launches.filter(l=>l.workflow_id===w.id).map(l=>l.created_ms));
