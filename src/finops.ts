@@ -87,3 +87,13 @@ export function providerBreakdown(runs:FinOpsRun[]){
   priced:sum(g=>g.priced_attempts),estimated:known(g=>g.estimated_cost_usd)
  };});
 }
+
+
+// Token subsets are reported independently and are never added to input/output totals.
+export function summarizeTokenUsage(entries:FinOpsEntry[]){
+ const fields=["input_tokens","output_tokens","cached_input_tokens","uncached_input_tokens","reasoning_output_tokens"] as const;
+ return Object.fromEntries(fields.map(field=>{
+  const values=entries.map(e=>e[field]).filter((v):v is number=>v!==null);
+  return [field,{tokens:values.length?values.reduce((sum,n)=>sum+n,0):null,observed:values.length,total:entries.length}];
+ })) as Record<typeof fields[number],{tokens:number|null;observed:number;total:number}>;
+}
