@@ -109,7 +109,7 @@ export function ProductOverview({client,snapshot,connected,onOpen,onIncidents}:{
     return <article className="metric executive-card" key={k}>
      <span className="eyebrow">{title}</span>
      <strong className="performance-value">{result?.signal.value??"Unavailable"}</strong>
-     <p className="card-description">{result?.signal.description??"No measured result available in this period."}</p>
+     <p className="card-description">{result?.signal.description??(!connected?"Connection unavailable.":rows===null?"Loading evidence…":failed?"Evidence could not be loaded.":"No measured result available in this period.")}</p>
      {result&&<><small>{workflow?workflowLabel(workflow).name:result.row.name} · {date(result.row.started)}</small>
       <button className="text-button" onClick={()=>onOpen(result.row.wid,result.row.eid)}>Inspect run #{result.row.eid} →</button></>}
     </article>

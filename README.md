@@ -1,5 +1,20 @@
 # Psyche Monitoring
 
+## Evidence and navigation
+
+The four workspace sections use shareable paths. Operations incident history
+and execution history use `?view=incidents` and `?view=history` respectively.
+Reload and browser Back/Forward restore the selected view.
+
+Counts and empty results require a current, connected monitor response.
+Loading, unavailable, failed and stale evidence are shown separately. Use
+Retry connection after checking the local monitoring service and the browser's
+local network access. Connection settings remain available while disconnected.
+Retrying a connection never launches a workflow or authorizes provider calls.
+
+The pre-beta browser tests use intercepted synthetic responses. They do not
+verify real n8n execution or provider billing.
+
 ## Monitoring workspace
 
 The [development dashboard](https://leweex95.github.io/psyche-monitoring/dev/) connects to the authorized local monitor on the operator's computer. The same console is available at `http://127.0.0.1:8765/psyche-monitoring/`. The hosted page requires the running local service for operational evidence. Private telemetry is not uploaded to Pages.

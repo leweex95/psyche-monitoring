@@ -64,7 +64,7 @@ const modelMetric={name:"curated_retrieval_accuracy",value:0.5,unit:"ratio",evid
   await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
   for(const state of ["connected","disconnected"]){
    offline=state==="disconnected";
-   await expect(page.locator("header").getByText(offline?"Disconnected / stale":"Connected",{exact:true})).toBeVisible({timeout:20000});
+   await expect(page.locator("header").getByText(offline?/Monitor unreachable|Disconnected|Stale connection/:"Connected",{exact:true})).toBeVisible({timeout:20000});
    const names=phase==="before"?["Overview","Evaluations","FinOps","Workflows"]:["Product Overview","Model Evaluation","Unit Economics","Operations"];
    for(const [index,name] of names.entries()){
     if(phase==="before")await page.locator(".direct-sidebar").getByRole("button",{name,exact:true}).click();

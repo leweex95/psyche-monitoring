@@ -51,7 +51,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByRole("button",{name:"Connection and settings"}).click();await expect(page.getByRole("heading",{name:"Connect your existing n8n instance"})).toBeVisible();
  await expect(page.getByRole("link",{name:"Open n8n ↗"})).toHaveAttribute("href","http://localhost:5678");
 
- await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();await page.getByRole("button",{name:"Execution history",exact:true}).click();
+ await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();await page.getByRole("link",{name:"Execution history",exact:true}).click();
  await expect(page.getByText("Connect to n8n above to load this scheduled audit.")).toBeVisible();
  await page.getByRole("button",{name:"Connection and settings"}).click();await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");
  await page.getByRole("button",{name:"Connect to n8n"}).click();
@@ -92,7 +92,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByRole("button",{name:"Inspect execution 42"})).toBeVisible();
  await page.getByRole("button",{name:"Inspect execution 42"}).click();
  await page.getByRole("button",{name:"Follow latest"}).click();
- await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();await page.getByRole("button",{name:"Execution history",exact:true}).click();
+ await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();await page.getByRole("link",{name:"Execution history",exact:true}).click();
  await expect(page.getByRole("table",{name:"All execution history"})).toBeVisible();
  await expect(page.getByRole("list",{name:"Observed execution trends"})).toBeVisible();
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
@@ -173,11 +173,11 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();
  await openWorkflowHistory(page,"Provider benchmark");
  offline=true;
- await expect(page.getByText("Disconnected / stale",{exact:true})).toBeVisible({timeout:15000});
+ await expect(page.getByText("Monitor unreachable",{exact:true})).toBeVisible({timeout:15000});
  await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeDisabled();
  offline=false;
  await expect(page.locator("header").getByText("Connected",{exact:true})).toBeVisible({timeout:15000});
- await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();await page.getByRole("button",{name:"Incidents",exact:true}).click();
+ await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();await page.getByRole("link",{name:"Incidents",exact:true}).click();
  await expect(page.getByRole("heading",{name:"Observed alerts"})).toBeVisible();
  await page.getByRole("button",{name:"Acknowledge",exact:true}).click();
  await page.getByRole("button",{name:"Resolve",exact:true}).click();

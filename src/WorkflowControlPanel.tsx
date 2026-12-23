@@ -38,7 +38,7 @@ export function WorkflowControlPanel({client,snapshot,connected,onHistory,onRun,
   void load();return()=>{stopped=true;clearTimeout(timer)};
  },[client,connected]);
  const now=Date.now();
- const rows=useMemo(()=>buildWorkflowControlRows(connected?(snapshot?.workflows??[]):(snapshot?.workflows??[]).map(w=>({...w,latest:null})),executions??[],finops,Date.now(),range*DAY).filter(r=>r.displayName.trim().toLowerCase()!=="unnamed workflow"),[snapshot,connected,executions,finops,range]);
+ const rows=useMemo(()=>buildWorkflowControlRows(connected?(snapshot?.workflows??[]):[],executions??[],finops,Date.now(),range*DAY).filter(r=>r.displayName.trim().toLowerCase()!=="unnamed workflow"),[snapshot,connected,executions,finops,range]);
  const matching=rows.filter(r=>!(r.readOnly&&!r.published&&/\bProvider Reliability Benchmark v2\b/i.test(r.name))).filter(r=>(filter==="all"||r.health.latest===filter)&&(trigger==="all"||r.schedule.triggerKind===trigger)
   &&[r.displayName,r.name,r.purpose,r.definitionHash??""].some(s=>s.toLowerCase().includes(query.trim().toLowerCase())));
  const selected=rows.find(r=>r.id===inspected);
@@ -57,10 +57,10 @@ export function WorkflowControlPanel({client,snapshot,connected,onHistory,onRun,
     <label className="direct-label">Trigger<select aria-label="Trigger filter" value={trigger} onChange={e=>setTrigger(e.target.value as TriggerKind|"all")}><option value="all">All triggers</option>{(["schedule","webhook","manual","none"] as const).map(t=><option key={t} value={t}>{t==="none"?"Unknown":t}</option>)}</select></label>
    </div>
    {!!selectedIds.length&&<aside className="batch-toolbar floating-batch" aria-label="Selected workflow actions"><strong role="status">{selectedIds.length} selected</strong><button className="secondary" onClick={()=>setChecked(new Set())}>Clear</button><button className="primary" disabled={!!batchReason} aria-describedby={batchReason?"batch-reason":undefined} onClick={()=>onBatch(selectedIds)}>Run selected</button>{batchReason&&<span id="batch-reason" className="muted small">{batchReason}</span>}</aside>}
-   {matching.length?<WorkflowControlTable rows={matching} endpoint={endpoint} selectedId={inspected} checked={checked} onOpen={r=>setInspected(r.id)} onRun={onRun} onToggle={toggle} onToggleAll={toggleAll} runBlockReason={runBlockReason} batchBlockReason={batchBlockReason} canConfigure={id=>!!snapshot?.workflows.some(w=>w.id===id&&w.active&&w.managed&&w.kind)}/>:<p className="direct-empty muted">{connected?"No workflows match.":"Workflow discovery is unavailable."}</p>}
+   {!connected?<p className="direct-empty muted">Workflow discovery unavailable. Reconnect the local monitor to load workflows.</p>:matching.length?<WorkflowControlTable rows={matching} endpoint={endpoint} selectedId={inspected} checked={checked} onOpen={r=>setInspected(r.id)} onRun={onRun} onToggle={toggle} onToggleAll={toggleAll} runBlockReason={runBlockReason} batchBlockReason={batchBlockReason} canConfigure={id=>!!snapshot?.workflows.some(w=>w.id===id&&w.active&&w.managed&&w.kind)}/>:<p className="direct-empty muted">{connected?"No workflows match.":"Workflow discovery is unavailable."}</p>}
 
    {connected&&matching.some(r=>r.category==="Providers")&&<Suspense fallback={<p className="muted">Loading provider chart…</p>}><ProviderReliabilityChart client={client} workflowId={snapshot?.workflows.find(w=>w.kind==="provider-daily")?.id??null} endpoint={endpoint}/></Suspense>}
-   <p className="muted small">{matching.length} of {rows.length} workflows · Select all applies to available workflows in the current view.</p>
+   <p className="muted small">{connected?matching.length+" of "+rows.length+" workflows":"Workflow count unavailable"} · Select all applies to available workflows in the current view.</p>
   </div>
   {selected&&<WorkflowInspectorDrawer key={selected.id} row={selected} endpoint={endpoint} costRuns={(finops?.runs??[]).filter(r=>r.workflow_id===selected.id&&r.data_kind==="live"&&r.started_ms!==null&&r.started_ms>=now-range*DAY&&r.started_ms<=now)} onClose={()=>setInspected(null)} onHistory={()=>{setInspected(null);onHistory(selected.id)}}/>}
  </section>;

@@ -24,3 +24,13 @@ export function sectionFromPath(pathname: string): DashboardSection {
 export function sectionPath(section: DashboardSection, pathname: string): string {
   return dashboardBase(pathname) + dashboardRoutes[section] + "/";
 }
+
+export type OperationsView = "workflows" | "executions" | "alerts";
+export function operationsView(search: string): OperationsView {
+  const view = new URLSearchParams(search).get("view");
+  return view === "incidents" ? "alerts" : view === "history" ? "executions" : "workflows";
+}
+export function operationsPath(view: OperationsView, pathname: string): string {
+  const path = sectionPath("Operations", pathname);
+  return path + (view === "alerts" ? "?view=incidents" : view === "executions" ? "?view=history" : "");
+}
