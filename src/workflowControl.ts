@@ -26,7 +26,8 @@ export function executionOutcome(e:Execution):Outcome {
  if(!e.output_available||!e.decision)return "no_data";
  if(e.decision==="pass"||e.decision==="measured")return "success";
  if(e.decision==="inconclusive")return "inconclusive";
- return "attention";
+ if(e.decision==="attention_required"||e.decision==="attention")return "attention";
+ return "no_data";
 }
 function suiteFor(w:Workflow):Suite {
  if(w.kind==="safety"||w.kind==="safety-live")return "safety";

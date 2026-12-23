@@ -26,6 +26,7 @@ test("successful n8n transport does not qualify incomplete or unvalidated evalua
  assert.equal(executionOutcome({...r,decision:"measured"}),"success");
  assert.equal(executionOutcome({...r,decision:"inconclusive"}),"inconclusive");
  assert.equal(executionOutcome({...r,decision:"attention_required"}),"attention");
+ assert.equal(executionOutcome({...r,decision:"unknown"}),"no_data");
  assert.equal(executionOutcome({...r,output_available:false}),"no_data");
  assert.equal(executionOutcome({...r,decision:null}),"no_data");
 });
