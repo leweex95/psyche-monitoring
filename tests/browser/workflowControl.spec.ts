@@ -49,6 +49,7 @@ test("workflow control triage, sorting and inspectors use local evidence",async(
  await expect(drawer.getByRole("region",{name:"Technical details"})).toBeVisible();
  await drawer.getByRole("button",{name:"Hide technical details"}).click();
  await page.keyboard.press("Escape");
+ await expect(drawer).toHaveCount(0);
  await page.getByRole("button",{name:"No Data",exact:true}).click();
  await expect(table.locator("tbody tr:not(.control-group)")).toHaveCount(0);
  await expect(page.getByRole("heading",{name:"Execution history",exact:true})).toHaveCount(0);
