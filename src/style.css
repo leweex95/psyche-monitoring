@@ -296,3 +296,9 @@ table[aria-label="Evaluation results"] td .text-button+.text-button{margin-left:
 .direct-shell[data-theme=light] .control-outcome.inconclusive,.direct-shell[data-theme=light] .control-outcome.attention{color:#875a16}
 
 .direct-nav{text-decoration:none}
+
+/* Compact, accessible dismiss controls */
+.close-button{display:inline-grid;place-items:center;flex:0 0 auto;width:36px;height:36px;padding:0;border:1px solid transparent;border-radius:50%;background:transparent;color:var(--muted);transition:background .15s,color .15s,border-color .15s}
+.close-button:hover:not(:disabled){background:color-mix(in srgb,var(--muted) 14%,transparent);color:inherit;border-color:var(--border)}
+.close-button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.workflow-run-settings{display:grid;gap:10px}
