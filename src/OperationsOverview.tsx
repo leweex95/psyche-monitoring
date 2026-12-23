@@ -1,20 +1,20 @@
 import {useEffect,useState} from "react";
 import type {DirectClient,Execution,Snapshot} from "./direct";
-import {parseBudgetState,money,type BudgetState} from "./budget";
+import {money} from "./money";
 import type {FinOpsHistory} from "./finops";
 import {workflowLabel} from "./workflowCatalog";
 
 export function OperationsOverview({client,snapshot,connected,onOpen,onManage}:{client:DirectClient;snapshot:Snapshot|null;connected:boolean;onOpen:(wid:string,eid?:string)=>void;onManage:()=>void}){
  const [range,setRange]=useState<1|7>(1);
- const [data,setData]=useState<{executions:Execution[];finops:FinOpsHistory|null;budget:BudgetState|null;limited:boolean}|null>(null);
+ const [data,setData]=useState<{executions:Execution[];finops:FinOpsHistory|null;limited:boolean}|null>(null);
  useEffect(()=>{
   let stopped=false;let timer:ReturnType<typeof setTimeout>;
   if(!connected){setData(null);return}
   async function load(){
-   const [ops,cost,budget]=await Promise.allSettled([client.operations(),client.finops(),client.request("budget").then(parseBudgetState)]);
+   const [ops,cost]=await Promise.allSettled([client.operations(),client.finops()]);
    if(stopped)return;
    const fresh=(v:{connected:boolean;last_sync_ms:number|null})=>v.connected&&v.last_sync_ms!==null&&Date.now()-v.last_sync_ms<25000;
-   setData(ops.status==="fulfilled"&&fresh(ops.value)?{executions:ops.value.executions,finops:cost.status==="fulfilled"&&fresh(cost.value)?cost.value:null,budget:budget.status==="fulfilled"?budget.value:null,limited:ops.value.discovery_limited||ops.value.history_at_capacity}:null);
+   setData(ops.status==="fulfilled"&&fresh(ops.value)?{executions:ops.value.executions,finops:cost.status==="fulfilled"&&fresh(cost.value)?cost.value:null,limited:ops.value.discovery_limited||ops.value.history_at_capacity}:null);
    timer=setTimeout(load,10000);
   }
   void load();return()=>{stopped=true;clearTimeout(timer)};
@@ -36,7 +36,7 @@ export function OperationsOverview({client,snapshot,connected,onOpen,onManage}:{
   <div className="overview-metrics">
    <article className="metric"><span className="eyebrow">Scheduled workflows</span><strong className="metric-value">{connected?scheduled??"—":"—"}</strong><button className="text-button" onClick={onManage}>View workflows →</button></article>
    <article className="metric"><span className="eyebrow">Run outcomes</span><strong className="metric-value">{data&&connected?passed+failed:"—"}</strong><small>{data&&connected?`${passed} passed · ${failed} failed / canceled`:"History unavailable"}</small>{data&&connected&&other>0&&<small>{other} active or unknown</small>}</article>
-   <article className="metric"><span className="eyebrow">Estimated spend</span><strong className="metric-value">{money(connected?spend:null)}</strong><small>{connected&&spend!==null?`${costs.length} priced runs`:"Cost evidence unavailable"}</small>{data?.budget?.configured&&<small>Daily reservation limit · {money(data.budget.policy?.max_daily_reserved_usd??null)}</small>}</article>
+   <article className="metric"><span className="eyebrow">Estimated spend</span><strong className="metric-value">{money(connected?spend:null)}</strong><small>{connected&&spend!==null?`${costs.length} priced runs`:"Cost evidence unavailable"}</small></article>
   </div>
   <section className="panel"><div className="trace-title"><div><h2>Recent failures</h2><p className="muted small">Latest failed or canceled runs in the selected period.</p></div></div>
    {!connected||!data?<p className="muted">Execution history unavailable.</p>:failures.length?<div className="overview-failures">{failures.map(e=>{const w=snapshot?.workflows.find(w=>w.id===e.workflow_id);return <button key={e.id} onClick={()=>onOpen(e.workflow_id,e.id)}><span><strong>{w?workflowLabel(w).name:e.workflow_id}</strong><small>#{e.id} · {new Date(e.started_ms!).toLocaleString()}</small></span><span className="control-outcome failed">{e.status}</span></button>})}</div>:<p className="muted">No failures observed in this period.</p>}

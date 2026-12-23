@@ -1,7 +1,7 @@
 import {CloseButton} from "./CloseButton";
 import {useEffect,useRef,useState} from "react";
 import type {WorkflowControlRow} from "./workflowControl";
-import {money} from "./budget";
+import {money} from "./money";
 import {providerBreakdown,type FinOpsRun} from "./finops";
 
 export function WorkflowInspectorDrawer({row,endpoint,costRuns,onClose,onHistory}:{row:WorkflowControlRow;endpoint:string;costRuns:FinOpsRun[];onClose:()=>void;onHistory:()=>void}){

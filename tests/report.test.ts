@@ -30,8 +30,6 @@ const retrievalResponse={schema_version:1,workflow_id:"retrieval-local",run_id:"
 test("retrieval projection validates identity and only compares compatible measured results",()=>{const r=parseRetrieval(retrievalResponse,"43");assert(!JSON.stringify(r).includes("do-not-export"));assert.equal(retrievalDelta(r,{...r,metrics:[{...r.metrics[0],value:0.5}]},r.metrics[0])?.toFixed(2),"0.10");assert.equal(retrievalDelta(r,{...r,compatibility_key:null},r.metrics[0]),null);assert.throws(()=>parseRetrieval(retrievalResponse,"44"));assert.throws(()=>parseRetrieval({...retrievalResponse,provider_calls:1},"43"));assert.throws(()=>parseRetrieval({...retrievalResponse,counts:{...retrievalResponse.counts,completed:0}},"43"));assert.throws(()=>parseRetrieval({...retrievalResponse,metrics:[{...retrievalMetric,value:2}]},"43"));});
 
 
-import {parseBudgetState,parseQuote,validRate,validLimit} from "../src/budget.ts";
-test("budget contract rejects impossible or missing reservation and does not invent tariffs",()=>{const empty={schema_version:1,currency:"USD",configured:false,catalog:null,policy:null,utc_day:"2026-01-01",reserved_usd:null,total_reserved_usd:null};assert.equal(parseBudgetState(empty).reserved_usd,null);assert.throws(()=>parseBudgetState({...empty,configured:true}));const quote={schema_version:1,currency:"USD",allowed:true,reason:null,reservation_usd:1,daily_reserved_usd:1,max_run_usd:2,max_daily_reserved_usd:3,total_reserved_usd:1,max_total_reserved_usd:3,pricing_version:"a".repeat(64)};assert.equal(parseQuote(quote).allowed,true);assert.throws(()=>parseQuote({...quote,reservation_usd:null}));assert.throws(()=>parseQuote({...quote,max_daily_reserved_usd:1}));assert.throws(()=>parseQuote({...quote,total_reserved_usd:2.5}));assert(!validRate("")&&!validRate("0")&&!validLimit("0.0000001"));});
 
 
 import {parseLiveSafety} from "../src/liveSafety.ts";
@@ -77,9 +75,7 @@ test("native attempt identity and duration evidence preserves historical nulls a
  assert.equal(parseModelEvaluation(raw,"44").cases[0].attempts[0].invocation_id,null);
 });
 
-test("reservation capacity and tiered prices preserve explicit unknowns",()=>{
- const q={schema_version:1,currency:"USD",allowed:true,reason:null,reservation_usd:1,daily_reserved_usd:1,max_run_usd:2,max_daily_reserved_usd:3,total_reserved_usd:2,max_total_reserved_usd:3,pricing_version:"a".repeat(64),bound_basis:"full_context_upper_bound",capacity:{daily_remaining_usd:2,total_remaining_usd:1,daily_after_forecast_usd:1,total_after_forecast_usd:0,soft_limit_percent:80,warnings:["cumulative"]}};
- assert.equal(parseQuote(q).capacity?.total_after_forecast_usd,0);assert.throws(()=>parseQuote({...q,capacity:{...q.capacity,warnings:[]}}));
+test("tiered prices preserve explicit unknowns",()=>{
  const ledger=costReport(0.004).finops!,entry={...ledger.entries[0],input_tokens:1000,output_tokens:100,cached_input_tokens:400,uncached_input_tokens:600,reasoning_output_tokens:25,pricing_method:"cache_tiered"};
  assert.equal(parseFinOpsLedger({...ledger,entries:[entry]}).entries[0].pricing_method,"cache_tiered");
  assert.throws(()=>parseFinOpsLedger({...ledger,entries:[{...entry,cached_input_tokens:null}]}));
