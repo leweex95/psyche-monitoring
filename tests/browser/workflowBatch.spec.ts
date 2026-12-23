@@ -39,7 +39,7 @@ test("select all queues available workflows and exposes provider limitations",as
  await config.getByRole("button",{name:"Close"}).click();
  await table.getByRole("checkbox",{name:"Select all available workflows in view"}).check();
  await expect(page.getByText("3 selected")).toBeVisible();
- await expect(table.getByRole("checkbox",{name:"Select Unnamed workflow"})).toBeDisabled();
+ await expect(table.getByRole("checkbox",{name:"Select Unnamed workflow"})).toHaveCount(0);
  await page.getByRole("button",{name:"Run selected"}).click();
  const batch=page.getByRole("dialog",{name:"Run selected workflows"});
  await batch.getByLabel(/Authorize the TextGenHub/).check();
