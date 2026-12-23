@@ -171,3 +171,14 @@ test("historical memory judge evidence is explicitly provisional and input-bound
  assert.throws(()=>parseModelEvaluation({...result,historical_review:{...historical_review,judge_served_model:"gpt-6.2"}},"44"));
  assert.throws(()=>parseModelEvaluation({...result,historical_review:undefined},"44"));
 });
+
+
+import {summarizeTokenUsage,type FinOpsEntry} from "../src/finops.ts";
+test("FinOps token totals preserve unknown coverage and subset counts",()=>{
+ const rows=[{input_tokens:100,output_tokens:20,cached_input_tokens:80,uncached_input_tokens:20,reasoning_output_tokens:null},
+             {input_tokens:50,output_tokens:null,cached_input_tokens:null,uncached_input_tokens:null,reasoning_output_tokens:null}] as FinOpsEntry[];
+ const totals=summarizeTokenUsage(rows);
+ assert.deepEqual(totals.input_tokens,{tokens:150,observed:2,total:2});
+ assert.deepEqual(totals.cached_input_tokens,{tokens:80,observed:1,total:2});
+ assert.deepEqual(totals.reasoning_output_tokens,{tokens:null,observed:0,total:2});
+});
