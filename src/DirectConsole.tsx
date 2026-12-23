@@ -33,7 +33,6 @@ const fmt=(ms:number|null|undefined)=>ms==null?"—":new Date(ms).toLocaleString
 const short=(ms:number|null|undefined)=>ms==null?"—":new Date(ms).toLocaleTimeString();
 const pretty=(s:string)=>s.replaceAll("_"," ");
 function DailyProviderSetup({enabled,installed,onInstall}:{enabled:boolean;installed:boolean;onInstall:()=>void}){
- useEscapeClose(onClose);
  const [approved,setApproved]=useState(false);
  return <section className="panel direct-settings"><h2>Daily provider reliability</h2><p>Creates a separate n8n workflow scheduled for 03:00 Budapest time. Each day it checks TextGenHub and DeepSeek once using short synthetic prompts. TextGenHub token counts are local estimates.</p>
   {installed?<p className="muted">A daily provider workflow is already present.</p>:<><label className="approval"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>Authorize daily live checks for both providers.</label><button className="primary" disabled={!enabled||!approved} onClick={()=>{setApproved(false);onInstall()}}>Install daily workflow</button><small className="muted">The local monitor and n8n host must have live and unattended provider authorization enabled.</small></>}
@@ -67,6 +66,7 @@ const browserKind=(kind:WorkflowKind|null)=>kind==="safety-live"||kind==="provid
 const blockedBrowser=(snapshot:Snapshot|null)=>!!snapshot&&(!!snapshot.browser_lease&&snapshot.browser_lease.state!=="unclaimed"||snapshot.browser_session_lock==="present"||snapshot.browser_session_lock==="unavailable");
 const isModelEvaluation=(o:Output):o is ModelEvaluation=>"workflow_id" in o&&o.workflow_id==="model-evaluation";
 function RunDialog({workflow,liveEnabled,browserBlocked,deepseekStatus,dispatchAvailable,onClose,onRun,busy,client}:{workflow:Workflow;liveEnabled:boolean;browserBlocked:boolean;deepseekStatus?:import("./WorkflowRunSettings").DeepSeekStatus;dispatchAvailable:boolean;onClose:()=>void;onRun:(p:LaunchPlan)=>void;busy:boolean;client:DirectClient}){
+ useEscapeClose(onClose);
  const [approved,setApproved]=useState(false);
  const [scope,setScope]=useState<VerificationScope>("reduced");
  const [settings,setSettings]=useState(defaultEvaluationSettings);
