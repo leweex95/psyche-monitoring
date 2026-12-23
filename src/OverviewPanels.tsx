@@ -1,3 +1,4 @@
+import {CloseButton} from "./CloseButton";
 import {useEffect,useState} from "react";
 import type {Alert,DirectClient,Execution,OperationsData,Snapshot} from "./direct";
 import {n8nEditorOrigin} from "./origin";
@@ -21,7 +22,7 @@ export function OutcomeChart({snapshot,ops,start,now}:{snapshot:Snapshot;ops:Ope
    <div className="ops-daily outcome-days">{days.map(d=><div key={d.day}><span>{d.day}</span><div className="ops-distribution">
     {(Object.keys(names) as Outcome[]).map(k=>d.counts[k]>0&&<button key={k} className={"outcome-segment "+k} style={{width:100*d.counts[k]/d.workflows.length+"%"}} aria-label={d.day+" · "+names[k]+" · "+d.counts[k]} aria-pressed={selected?.day===d.day&&selected.outcome===k} title={names[k]+": "+d.counts[k]} onClick={()=>setSelected(selected?.day===d.day&&selected.outcome===k?null:{day:d.day,outcome:k})}/>)}
    </div><span>{d.workflows.length}</span></div>)}</div>
-   {selected&&chosen&&<div className="outcome-details"><div className="trace-title"><h3>{selected.day} · {names[selected.outcome]}</h3><button className="text-button" onClick={()=>setSelected(null)}>Close selection</button></div>
+   {selected&&chosen&&<div className="outcome-details"><div className="trace-title"><h3>{selected.day} · {names[selected.outcome]}</h3><CloseButton label="Close selection" onClick={()=>setSelected(null)}/></div>
     {matching.length?<ul>{matching.map(({workflow:w,execution:e})=><li key={w.id}><span>{w.name} <small>· {e?(e.status+" · "+(e.decision??"No validated decision")):"No run observed"}</small></span><a href={link(origin,w.id,e?.id)} target="_blank" rel="noreferrer">{e?"Execution #"+e.id:"Workflow "+w.id} ↗</a></li>)}</ul>:<p className="muted">No matching workflows in the latest observation.</p>}
    </div>}
   </>}
@@ -37,7 +38,7 @@ function Finding({alert:a,snapshot,client}:{alert:Alert;snapshot:Snapshot;client
   return()=>{stopped=true};
  },[expanded,client,a.workflow_id]);
  return <article className="finding"><div className="trace-title"><div><strong>{a.alert.kind.replaceAll("_"," ")}</strong><small>{w?.name??a.workflow_id} · <time dateTime={a.started_ms===null?undefined:new Date(a.started_ms).toISOString()}>{date(a.started_ms)}</time></small></div>
-  <button className="text-button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"Close":"Inspect"}</button></div>
+  {expanded?<CloseButton label="Close inspection" onClick={()=>setExpanded(false)}/>:<button className="text-button" aria-expanded={false} onClick={()=>setExpanded(true)}>Inspect</button>}</div>
   <p>{a.alert.message}</p>
   {expanded&&<div className="finding-history"><a href={link(origin,a.workflow_id,a.id)} target="_blank" rel="noreferrer">Open alert execution #{a.id} in n8n ↗</a>
    <h3>Past runs of this workflow</h3><p className="muted small">Retained n8n executions for this workflow. Other runs may have different outcomes.</p>
