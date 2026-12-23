@@ -6,7 +6,7 @@ import {type DirectClient,type LaunchPlan,type Snapshot,type Workflow,type Verif
 import {usesLlm,workflowLabel} from "./workflowCatalog";
 import type {ModelKind} from "./modelEvaluation";
 import {WorkflowRunSettings,defaultEvaluationSettings,evaluationPlan,validEvaluationSettings,type EvaluationSettings,type DeepSeekStatus} from "./WorkflowRunSettings";
-import {ProviderReservation} from "./ProviderReservation";
+import {ProviderConfiguration} from "./ProviderConfiguration";
 import {validDeepSeekModel} from "./modelSelection";
 
 export const isBrowserWorkflow=(w:Workflow)=>w.kind==="safety-live"||w.kind==="provider-daily"||!!w.kind?.startsWith("eval-");
@@ -18,7 +18,7 @@ export function standardPlan(w:Workflow,scope:VerificationScope="reduced",settin
  return null;
 }
 const pause=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
-export function WorkflowBatchDialog({client,workflows,deepseekStatus,onClose,onFinished,liveEnabled,onFinops}:{client:DirectClient;workflows:Workflow[];deepseekStatus?:DeepSeekStatus;onClose:()=>void;onFinished:()=>void;liveEnabled:boolean;onFinops:()=>void}){
+export function WorkflowBatchDialog({client,workflows,deepseekStatus,onClose,onFinished,liveEnabled}:{client:DirectClient;workflows:Workflow[];deepseekStatus?:DeepSeekStatus;onClose:()=>void;onFinished:()=>void;liveEnabled:boolean}){
  const [running,setRunning]=useState(false),[done,setDone]=useState(false);
  const [settings,setSettings]=useState<Record<string,EvaluationSettings>>(()=>Object.fromEntries(workflows.map(w=>[w.id,defaultEvaluationSettings()])));
  const [providerApproval,setProviderApproval]=useState<Record<string,boolean>>({});
@@ -74,7 +74,7 @@ export function WorkflowBatchDialog({client,workflows,deepseekStatus,onClose,onF
   <div className="dialog-content"><p>Workflows run one at a time. The batch stops if a run fails or its completion cannot be confirmed.</p>
    <ul className="batch-list">{workflows.map(w=><li key={w.id}><details><summary>{workflowLabel(w).name}<small>{w.kind==="provider"||w.kind==="provider-daily"?"Provider checks · ":usesLlm(w.kind)?(settings[w.id].provider==="deepseek"?"DeepSeek API":"TextGenHub ChatGPT")+" · ":""}{settings[w.id].scope} scope</small></summary>
     {w.kind==="provider"||w.kind==="provider-daily"?<><VerificationScopeSelect scope={settings[w.id].scope} disabled={running||done} onChange={scope=>{setProviderApproval(old=>({...old,[w.id]:false}));setSettings(old=>({...old,[w.id]:{...old[w.id],scope}}))}}/>
-     {w.kind==="provider"?<ProviderReservation key={settings[w.id].scope} client={client} scope={settings[w.id].scope} enabled={liveEnabled&&!running&&!done} onFinops={onFinops} onChange={(model,approved)=>{setProviderApproval(old=>({...old,[w.id]:approved}));if(model)setSettings(old=>({...old,[w.id]:{...old[w.id],deepseekModel:model}}))}}/>:<label className="approval"><input type="checkbox" disabled={!liveEnabled||running||done} checked={!!providerApproval[w.id]} onChange={e=>setProviderApproval(old=>({...old,[w.id]:e.target.checked}))}/>Authorize daily provider checks.</label>}</>:usesLlm(w.kind)?<WorkflowRunSettings value={settings[w.id]} deepseekStatus={deepseekStatus} disabled={running||done} onChange={s=>setSettings(old=>({...old,[w.id]:s}))}/>:<VerificationScopeSelect scope={settings[w.id].scope} disabled={running||done} onChange={scope=>setSettings(old=>({...old,[w.id]:{...old[w.id],scope}}))}/>}
+     {w.kind==="provider"?<ProviderConfiguration key={settings[w.id].scope} scope={settings[w.id].scope} enabled={liveEnabled&&!running&&!done} onChange={(model,approved)=>{setProviderApproval(old=>({...old,[w.id]:approved}));if(model)setSettings(old=>({...old,[w.id]:{...old[w.id],deepseekModel:model}}))}}/>:<label className="approval"><input type="checkbox" disabled={!liveEnabled||running||done} checked={!!providerApproval[w.id]} onChange={e=>setProviderApproval(old=>({...old,[w.id]:e.target.checked}))}/>Authorize daily provider checks.</label>}</>:usesLlm(w.kind)?<WorkflowRunSettings value={settings[w.id]} deepseekStatus={deepseekStatus} disabled={running||done} onChange={s=>setSettings(old=>({...old,[w.id]:s}))}/>:<VerificationScopeSelect scope={settings[w.id].scope} disabled={running||done} onChange={scope=>setSettings(old=>({...old,[w.id]:{...old[w.id],scope}}))}/>}
    </details></li>)}</ul>
    <div role="status">{progress}{messages.map((m,i)=><p key={i} className="muted small">{m}</p>)}</div>
   </div>
