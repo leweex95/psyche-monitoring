@@ -1,0 +1,20 @@
+/* Selection actions stay outside the table layout. */
+.floating-batch {
+ position:fixed;
+ right:max(22px,env(safe-area-inset-right));
+ bottom:max(22px,env(safe-area-inset-bottom));
+ z-index:20;
+ max-width:min(440px,calc(100vw - 32px));
+ margin:0;
+ padding:12px 14px;
+ background:var(--panel);
+ border:1px solid var(--accent);
+ box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 25%,transparent),0 0 24px color-mix(in srgb,var(--accent) 28%,transparent),0 8px 26px #0005;
+ flex-wrap:wrap;
+}
+.floating-batch strong {margin-right:4px;white-space:nowrap}
+.floating-batch .muted {flex-basis:100%}
+.row-n8n {white-space:nowrap}
+.row-n8n a {display:inline-flex;align-items:center;text-decoration:none}
+.row-n8n a:focus-visible,.floating-batch button:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:480px){.floating-batch{right:12px;bottom:max(12px,env(safe-area-inset-bottom));max-width:calc(100vw - 24px)}}
