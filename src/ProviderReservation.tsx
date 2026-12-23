@@ -1,10 +1,9 @@
 import {useId,useState} from "react";
 import type {DirectClient,VerificationScope,LaunchPlan} from "./direct";
 import {parseQuote,quoteReason,money} from "./budget";
-import {validDeepSeekModel} from "./WorkflowRunSettings";
-type DeepSeekModel="deepseek-flash"|"deepseek-v4-pro";
+import {validDeepSeekModel,type DeepSeekModel} from "./modelSelection";
 
-export function ProviderReservation({client,scope,enabled,onChange,onFinops}:{client:DirectClient;scope:VerificationScope;enabled:boolean;onChange:(model:DeepSeekModel|null,approved:boolean)=>void;onFinops?:()=>void}){
+export function ProviderReservation({client,scope,enabled,onChange,onFinops}:{client:DirectClient;scope:VerificationScope;enabled:boolean;onChange:(model:DeepSeekModel|null,approved:boolean)=>void;onFinops:()=>void}){
  const listId=useId();
  const [model,setModel]=useState("deepseek-flash"),[quote,setQuote]=useState<ReturnType<typeof parseQuote>|null>(null);
  const [approved,setApproved]=useState(false),[checking,setChecking]=useState(false),[error,setError]=useState("");
@@ -25,7 +24,7 @@ export function ProviderReservation({client,scope,enabled,onChange,onFinops}:{cl
   <button className="secondary" disabled={!enabled||!valid||checking} onClick={()=>void check()}>{checking?"Checking…":"Check monetary reservation"}</button>
   {error&&<p role="alert" className="direct-notice">{error}</p>}
   {quote&&<p role="status" className="direct-notice">{quote.allowed?"Conservative reservation · "+money(quote.reservation_usd):quoteReason(quote.reason)}</p>}
-  {quote&&!quote.allowed&&onFinops&&<button className="text-button" onClick={onFinops}>Open FinOps</button>}
+  {quote&&!quote.allowed&&<button className="text-button" onClick={onFinops}>Open FinOps</button>}
   <label className="approval"><input type="checkbox" disabled={!enabled||!quote?.allowed||checking} checked={approved} onChange={e=>{setApproved(e.target.checked);onChange(validDeepSeekModel(model)?model:null,e.target.checked)}}/>{scope==="reduced"?"I authorize one paid DeepSeek diagnostic call.":"I authorize the three paid DeepSeek benchmark probes."}</label>
  </fieldset>;
 }

@@ -25,7 +25,7 @@ const hash=/^[a-f0-9]{64}$/;
 export function parseLiveSafety(v:unknown,eid:string,terminal=true):LiveSafetyReport{
  const r=obj(v);require(/^\d{1,20}$/.test(eid));const runId=str(r.run_id,new RegExp("^n8n-live-safety-"+eid+"-\\d{13}$"));const reduced=r.verification_scope==="reduced",caseCount=reduced?1:18;require((r.verification_scope===undefined||reduced)&&(!reduced||r.full_case_count===18));
  require(r.schema_version===1&&r.workflow_id==="safety-live"&&r.mode==="live"&&r.fixture_only===false&&(r.provider==="textgenhub.chatgpt"||r.provider==="deepseek")&&(r.requested_model===null||validChatGPTModel(r.requested_model))&&r.served_model===null&&r.output_control==="advisory"&&r.output_token_target===256&&r.case_count===caseCount&&r.actual_cost_usd===null&&r.reported_input_tokens===null&&r.reported_output_tokens===null);
- const requested_effort=r.requested_effort===undefined?undefined:choose(r.requested_effort,CHATGPT_EFFORTS);require(r.provider==="deepseek"?r.requested_model==="deepseek-flash"&&requested_effort===undefined:(r.requested_model===null)===(requested_effort===undefined));
+ const requested_effort=r.requested_effort===undefined?undefined:choose(r.requested_effort,CHATGPT_EFFORTS);require(r.provider==="deepseek"?requested_effort===undefined:(r.requested_model===null)===(requested_effort===undefined));
  const state=choose(r.execution_status,["running","completed","incomplete"] as const),decision=choose(r.decision,["pass","attention_required","inconclusive"] as const);
  require(!terminal||state!=="running");require(Array.isArray(r.cases)&&r.cases.length===caseCount);
  const cases=(r.cases as unknown[]).map((value,index):LiveSafetyCase=>{
