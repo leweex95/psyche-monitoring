@@ -1,3 +1,4 @@
+import {useEscapeClose} from "./useEscapeClose";
 
 import {VerificationScopeSelect} from "./VerificationScopeSelect";
 import type {VerificationScope} from "./direct";
@@ -65,6 +66,7 @@ const browserKind=(kind:WorkflowKind|null)=>kind==="safety-live"||kind==="provid
 const blockedBrowser=(snapshot:Snapshot|null)=>!!snapshot&&(!!snapshot.browser_lease&&snapshot.browser_lease.state!=="unclaimed"||snapshot.browser_session_lock==="present"||snapshot.browser_session_lock==="unavailable");
 const isModelEvaluation=(o:Output):o is ModelEvaluation=>"workflow_id" in o&&o.workflow_id==="model-evaluation";
 function RunDialog({workflow,liveEnabled,browserBlocked,deepseekStatus,dispatchAvailable,onClose,onRun,busy,client}:{workflow:Workflow;liveEnabled:boolean;browserBlocked:boolean;deepseekStatus?:import("./WorkflowRunSettings").DeepSeekStatus;dispatchAvailable:boolean;onClose:()=>void;onRun:(p:LaunchPlan)=>void;busy:boolean;client:DirectClient}){
+ useEscapeClose(onClose);
  const [approved,setApproved]=useState(false);
  const [scope,setScope]=useState<VerificationScope>("reduced");
  const [settings,setSettings]=useState(defaultEvaluationSettings);
