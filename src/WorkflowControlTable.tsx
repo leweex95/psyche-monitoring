@@ -27,7 +27,7 @@ export function WorkflowControlTable({rows,endpoint,selectedId,checked,onOpen,on
      <small>{r.health.successCount} passed · {r.health.failedCount} failed</small></td>
     <td className="last-run">{r.schedule.lastRunAt?<><strong>{new Date(r.schedule.lastRunAt).toLocaleDateString()}</strong><small>{new Date(r.schedule.lastRunAt).toLocaleTimeString()}</small></>:"—"}</td>
     <td className="row-actions" onClick={e=>e.stopPropagation()}><button className="secondary control-run" onClick={()=>onOpen(r)}>Inspect</button><button className="secondary control-run" disabled={!canConfigure(r.id)} title={reason??undefined} onClick={()=>onRun(r.id)}>Run</button></td>
-    <td className="row-n8n"><a className="secondary control-run" href={endpoint+"/workflow/"+encodeURIComponent(r.id)} target="_blank" rel="noreferrer" aria-label={"Open "+r.displayName+" in n8n (new tab)"} onClick={e=>e.stopPropagation()}>Open ↗</a></td>
+    <td className="row-n8n"><a className="control-link" href={endpoint+"/workflow/"+encodeURIComponent(r.id)} target="_blank" rel="noreferrer" aria-label={"Open "+r.displayName+" in n8n (new tab)"} onClick={e=>e.stopPropagation()}>Open ↗</a></td>
    </tr>
   })}</tbody>})}
  </table></div>;

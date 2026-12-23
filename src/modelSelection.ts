@@ -9,3 +9,8 @@ export function parseModelSelection(v:unknown):ModelSelection{
  if(Object.keys(o).length!==2||!validChatGPTModel(o.model)||!CHATGPT_EFFORTS.includes(o.effort as ChatGPTEffort))throw Error("Invalid model selection");
  return {model:o.model,effort:o.effort as ChatGPTEffort};
 }
+
+export function parseEvaluationSelection(v:unknown):ModelSelection|{provider:"deepseek"}{
+ if(v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===1&&(v as Record<string,unknown>).provider==="deepseek")return {provider:"deepseek"};
+ return parseModelSelection(v);
+}

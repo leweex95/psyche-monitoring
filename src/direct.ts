@@ -18,7 +18,7 @@ export interface AlertEvidence {kind:string;message:string;evidence_id:string|nu
 export interface Alert extends Execution {alert:AlertEvidence}
 export interface Launch {workflow_id:string;mode:string;created_ms:number;status:string;execution_id:string|null}
 export interface BrowserLease {state:"unclaimed"|"claimed"|"unavailable";run_id:string|null}
-export interface Snapshot {browser_session_lock:"present"|"none_observed"|"unavailable"|null;browser_lease:BrowserLease|null;connected:boolean;endpoint:string;last_sync_ms:number|null;error:string|null;limited:boolean;live_enabled:boolean;workflows:Workflow[];alerts:Alert[];launches:Launch[]}
+export interface Snapshot {browser_session_lock:"present"|"none_observed"|"unavailable"|null;browser_lease:BrowserLease|null;connected:boolean;endpoint:string;last_sync_ms:number|null;error:string|null;limited:boolean;live_enabled:boolean;deepseek_evaluation?:{ready:boolean;reason:string|null};workflows:Workflow[];alerts:Alert[];launches:Launch[]}
 // Recheck current discovery and connection before dispatching from an open dialog.
 export function workflowLaunchAvailable(snapshot:Snapshot|null,workflow:Workflow,connected:boolean,busy:boolean):boolean{
  if(!connected||busy||!snapshot?.connected)return false;
@@ -33,7 +33,7 @@ export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[]
 export interface Inspection extends Omit<Execution,"data_kind"|"decision"|"output_available">{detail:Detail|null;alert:AlertEvidence|null}
 export type LivePlan={mode:"live";authorized:true;profiles:string[];openai_model:string;repetitions:number;max_output_tokens:number};
 export type VerificationScope="reduced"|"full";
-export type LaunchPlan={mode:"deepseek-pilot"|"deepseek-full";authorized:true}|{mode:"provider-daily";authorized:true;scope?:VerificationScope}|{mode:"safety"|"retrieval";scope?:VerificationScope}|LivePlan|{mode:ModelKind|"safety-live";authorized:true;scope?:VerificationScope;model_selection?:ModelSelection};
+export type LaunchPlan={mode:"deepseek-pilot"|"deepseek-full";authorized:true}|{mode:"provider-daily";authorized:true;scope?:VerificationScope}|{mode:"safety"|"retrieval";scope?:VerificationScope}|LivePlan|{mode:ModelKind|"safety-live";authorized:true;scope?:VerificationScope;model_selection?:ModelSelection|{provider:"deepseek"}};
 const idPattern=/^[A-Za-z0-9_-]{1,96}$/;
 const statusSet=new Set(["new","running","waiting","success","error","canceled","crashed","unknown"]);
 const triggerSet=new Set(["cli","error","integrated","internal","manual","retry","trigger","webhook","evaluation","chat","unknown"]);
@@ -92,7 +92,9 @@ export function parseSnapshot(v:unknown):Snapshot{
  require(new Set(workflows.map(w=>w.id)).size===workflows.length,"Duplicate workflow");
  const launches=arr(o.launches,50).map(v=>{const l=obj(v);return {workflow_id:id(l.workflow_id),mode:str(l.mode),created_ms:time(l.created_ms)!,status:str(l.status),execution_id:l.execution_id===null?null:eid(l.execution_id)}});
  const lock=o.browser_session_lock??null;require(lock===null||lock==="present"||lock==="none_observed"||lock==="unavailable","Invalid browser session lock");
- return {browser_session_lock:lock as Snapshot["browser_session_lock"],browser_lease:parseBrowserLease(o.browser_lease),connected:bool(o.connected),endpoint,last_sync_ms:time(o.last_sync_ms),error:optional(o.error),limited:bool(o.limited),live_enabled:bool(o.live_enabled),workflows,launches:launches.filter(l=>l.mode!=="fixture"),
+ const ds=o.deepseek_evaluation===undefined?undefined:obj(o.deepseek_evaluation);
+ const deepseek_evaluation=ds?{ready:bool(ds.ready),reason:optional(ds.reason)}:undefined;
+ return {deepseek_evaluation,browser_session_lock:lock as Snapshot["browser_session_lock"],browser_lease:parseBrowserLease(o.browser_lease),connected:bool(o.connected),endpoint,last_sync_ms:time(o.last_sync_ms),error:optional(o.error),limited:bool(o.limited),live_enabled:bool(o.live_enabled),workflows,launches:launches.filter(l=>l.mode!=="fixture"),
  alerts:arr(o.alerts,100).map(v=>{const a=obj(v);return {...execution(a),alert:alert(a.alert)}}).filter(a=>a.data_kind!=="fixture")};
 }
 export function parseInspection(v:unknown,expected:string):Inspection{
