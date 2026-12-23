@@ -24,7 +24,7 @@ export function WorkflowControlTable({rows,endpoint,selectedId,checked,onOpen,on
     <td><span className={"availability "+(reason?"blocked":"ready")}><i/>{reason?"Unavailable":"Ready"}</span>{reason&&<small>{reason}</small>}</td>
     <td><span className={"control-outcome "+r.health.latest}>{r.health.latest==="no_data"?"No data":r.health.latest}</span>
      <div className="control-strip" aria-label="Recent outcomes">{r.health.recent.slice(0,12).reverse().map(run=><span key={run.id} className={run.outcome} title={"#"+run.id+" · "+run.status}/>)}</div>
-     <small>{r.health.successCount} passed · {r.health.failedCount} failed</small></td>
+     <small>{r.health.recent.length?r.health.successCount+" passed · "+r.health.failedCount+" failed":"Outcome evidence unavailable"}</small></td>
     <td className="last-run">{r.schedule.lastRunAt?<><strong>{new Date(r.schedule.lastRunAt).toLocaleDateString()}</strong><small>{new Date(r.schedule.lastRunAt).toLocaleTimeString()}</small></>:"—"}</td>
     <td className="row-actions" onClick={e=>e.stopPropagation()}><button className="secondary control-run" onClick={()=>onOpen(r)}>Inspect</button><button className="secondary control-run" disabled={!canConfigure(r.id)} title={reason??undefined} onClick={()=>onRun(r.id)}>Run</button></td>
     <td className="row-n8n"><a className="control-link" href={endpoint+"/workflow/"+encodeURIComponent(r.id)} target="_blank" rel="noreferrer" aria-label={"Open "+r.displayName+" in n8n (new tab)"} onClick={e=>e.stopPropagation()}>Open ↗</a></td>

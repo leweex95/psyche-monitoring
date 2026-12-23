@@ -135,18 +135,25 @@ export function parseEvaluationCatalog(v:unknown):EvaluationSuite[]{
  const suites=arr(o.suites,100).map(v=>{const s=obj(v);return {id:id(s.id),operation:str(s.operation),evaluator_version:str(s.evaluator_version),engine_live_supported:bool(s.engine_live_supported),monitor_dispatch_supported:bool(s.monitor_dispatch_supported)}});
  require(new Set(suites.map(s=>s.id)).size===suites.length,"Duplicate evaluation suite");return suites;
 }
+async function monitorFetch(url:string, options:RequestInit){
+ try{return await fetch(url,options)}
+ catch(e){
+  if(e instanceof DOMException&&e.name==="TimeoutError")throw Error("The local monitor request timed out. Check the service and retry.");
+  throw Error("The browser could not reach the local monitor. Check the service and local network access, then retry.");
+ }
+}
 export class DirectClient{
  token="";
  private endpoint=monitoringApiOrigin(window.location.origin)??"";
  private pageRequest(){const path=window.location.pathname.startsWith("/psyche-monitoring/dev/")?"/psyche-monitoring/dev/":"/psyche-monitoring/";return this.endpoint?{referrer:"https://leweex95.github.io"+path,referrerPolicy:"unsafe-url" as ReferrerPolicy}:{referrerPolicy:"no-referrer" as ReferrerPolicy}}
  async session(){
-  const response=await fetch(this.endpoint+"/api/session",{...this.pageRequest(),cache:"no-store",credentials:this.endpoint?"omit":"same-origin",mode:this.endpoint?"cors":"same-origin",redirect:"error",signal:AbortSignal.timeout(8000)});
+  const response=await monitorFetch(this.endpoint+"/api/session",{...this.pageRequest(),cache:"no-store",credentials:this.endpoint?"omit":"same-origin",mode:this.endpoint?"cors":"same-origin",redirect:"error",signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw Error("Local monitoring server unavailable");
   this.token=str(obj(await response.json()).token,256);
  }
  async request(path:string,body?:unknown){
   if(!this.token)await this.session();
-  const response=await fetch(this.endpoint+"/api/direct/"+path,{...this.pageRequest(),method:body===undefined?"GET":"POST",headers:{Authorization:"Bearer "+this.token,Accept:"application/json",...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:"no-store",credentials:this.endpoint?"omit":"same-origin",mode:this.endpoint?"cors":"same-origin",redirect:"error",signal:AbortSignal.timeout(body===undefined?15000:60000)});
+  const response=await monitorFetch(this.endpoint+"/api/direct/"+path,{...this.pageRequest(),method:body===undefined?"GET":"POST",headers:{Authorization:"Bearer "+this.token,Accept:"application/json",...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:"no-store",credentials:this.endpoint?"omit":"same-origin",mode:this.endpoint?"cors":"same-origin",redirect:"error",signal:AbortSignal.timeout(body===undefined?15000:60000)});
   if(response.status===403)this.token="";
   if(!response.ok){let msg="Local monitoring request failed ("+response.status+")";try{const error=obj(await response.json()).error;if(typeof error==="string"&&error.length<300)msg=error}catch{}throw Error(msg)}
   return response.json() as Promise<unknown>;
