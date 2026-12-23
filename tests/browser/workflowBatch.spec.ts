@@ -58,6 +58,64 @@ test("select all queues available workflows and exposes provider limitations",as
  await batch.getByRole("button",{name:"Start batch"}).click();
  await expect(batch.getByRole("button",{name:"Done"})).toBeVisible({timeout:30000});
  expect(launches.map(x=>x.workflow_id).sort()).toEqual(["a","b","c"]);
- expect(plans).toContainEqual({mode:"eval-conversation",authorized:true,scope:"reduced",model_selection:{provider:"deepseek"}});
+ expect(plans).toContainEqual({mode:"eval-conversation",authorized:true,scope:"reduced",model_selection:{provider:"deepseek",model:"deepseek-flash"}});
  await batch.getByRole("button",{name:"Done"}).click();
+});
+
+test("provider group checks the selected model reservation before sequential dispatch",async({page})=>{
+ test.setTimeout(90000);
+ const launches:{workflow_id:string;mode:string;created_ms:number;status:string;execution_id:string}[]=[];
+ const workflows=[
+  {id:"p",name:"Provider benchmark",kind:"provider",active:true,managed:true,scope_supported:false,schedule:false,latest:null},
+  {id:"d",name:"Provider daily",kind:"provider-daily",active:true,managed:true,scope_supported:true,schedule:true,latest:null}
+ ];
+ let quotedModel="",allowed=false;
+ await page.route("http://127.0.0.1:8765/**",async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path==="/api/session")return route.fulfill({json:{token:"synthetic-session-token-12345678901234567890"}});
+  if(path==="/api/direct/state")return route.fulfill({json:{connected:true,endpoint:"http://127.0.0.1:5678",last_sync_ms:Date.now(),error:null,limited:false,live_enabled:true,workflows,alerts:[],launches,browser_lease:{state:"unclaimed",run_id:null},browser_session_lock:"none_observed"}});
+  if(path==="/api/direct/operations")return route.fulfill({json:{schema_version:1,connected:true,last_sync_ms:Date.now(),discovery_limited:false,history_limit:1000,history_at_capacity:false,executions:[]}});
+  if(path==="/api/direct/finops")return route.fulfill({json:{schema_version:1,currency:"USD",connected:true,last_sync_ms:Date.now(),limited:false,runs:[]}});
+  if(path==="/api/direct/budget-quote"){
+   quotedModel=route.request().postDataJSON().model;
+   return route.fulfill({json:{schema_version:1,currency:"USD",allowed,reason:allowed?null:"budget_not_configured",reservation_usd:allowed?1:null,daily_reserved_usd:allowed?0:null,max_run_usd:allowed?10:null,max_daily_reserved_usd:allowed?20:null,total_reserved_usd:allowed?0:null,max_total_reserved_usd:null,pricing_version:allowed?"a".repeat(64):null,bound_basis:allowed?"full_context_upper_bound":null}});
+  }
+  if(path==="/api/direct/launch"){
+   const body=route.request().postDataJSON();
+   launches.push({workflow_id:body.workflow_id,mode:body.plan.mode,created_ms:Date.now(),status:"observed",execution_id:String(launches.length+1)});
+   if(body.workflow_id==="p")expect(body.plan.model).toBe("deepseek-v4-pro");
+   return route.fulfill({status:202,json:{status:"accepted"}});
+  }
+  if(path.startsWith("/api/direct/history/")){
+   const l=launches.find(x=>x.workflow_id===path.split("/").at(-1));
+   return route.fulfill({json:l?[{id:l.execution_id,workflow_id:l.workflow_id,status:"success",trigger:"manual",started_ms:l.created_ms,stopped_ms:l.created_ms+1,data_kind:null,decision:null,output_available:false}]:[]});
+  }
+  if(path.startsWith("/api/"))return route.fulfill({status:404});
+  return route.fulfill({response:await route.fetch({url:"http://127.0.0.1:4173"+path})});
+ });
+ await page.goto("http://127.0.0.1:8765/psyche-monitoring/");
+ await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();
+ await page.getByLabel("Select all available Providers workflows").check();
+ await page.getByRole("button",{name:"Run selected"}).click();
+ const dialog=page.getByRole("dialog",{name:"Run selected workflows"});
+ await dialog.getByText(/Provider benchmark/).click();
+ await dialog.getByText(/Provider daily/).click();
+ await dialog.getByLabel("DeepSeek model").fill("deepseek-v4-pro");
+ await dialog.getByRole("button",{name:"Check monetary reservation"}).click();
+ await expect(dialog.getByRole("button",{name:"Open FinOps"})).toBeVisible();
+ await expect(dialog.getByLabel("I authorize one paid DeepSeek diagnostic call.")).toBeDisabled();
+ allowed=true;
+ await dialog.getByRole("button",{name:"Check monetary reservation"}).click();
+ await dialog.getByLabel("I authorize one paid DeepSeek diagnostic call.").check();
+ await dialog.getByLabel("Authorize daily provider checks.").check();
+ await expect(dialog.getByRole("button",{name:"Start batch"})).toBeEnabled();
+ await dialog.getByLabel("DeepSeek model").fill("deepseek-flash");
+ await expect(dialog.getByRole("button",{name:"Start batch"})).toBeDisabled();
+ await dialog.getByLabel("DeepSeek model").fill("deepseek-v4-pro");
+ await dialog.getByRole("button",{name:"Check monetary reservation"}).click();
+ await dialog.getByLabel("I authorize one paid DeepSeek diagnostic call.").check();
+ expect(quotedModel).toBe("deepseek-v4-pro");
+ await dialog.getByRole("button",{name:"Start batch"}).click();
+ await expect(dialog.getByRole("button",{name:"Done"})).toBeVisible({timeout:30000});
+ expect(launches.map(x=>x.workflow_id).sort()).toEqual(["d","p"]);
 });

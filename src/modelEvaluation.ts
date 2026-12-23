@@ -1,4 +1,4 @@
-import {parseEvaluationSelection} from "./modelSelection.ts";
+import {parseLlmSelection} from "./modelSelection.ts";
 import {browserFailure} from "./liveSafety.ts";
 // Validated native browser evaluation evidence. Never infer billing or model identity.
 export const DAILY_MODEL_SUITES={"conversation":31,"conversation-r1":10,"conversation-moves":12,"extraction-4vd":60,"extraction-4vr":30,"verification-r3":60,"consolidation":70,"longitudinal":1,"longitudinal-r4":1} as const;
@@ -34,8 +34,8 @@ export function parseModelEvaluation(v:unknown,eid:string,terminal=true){
  const o=obj(v),suite=str(o.suite) as ModelSuite;require(Object.hasOwn(MODEL_SUITES,suite));const reduced=o.verification_scope==="reduced";require(o.verification_scope===undefined||reduced);const case_count=reduced?1:MODEL_SUITES[suite],run_id=str(o.run_id);require(/^\d{1,20}$/.test(eid)&&new RegExp("^n8n-eval-"+suite+"-"+eid+"-\\d{13}$").test(run_id));
  require(!reduced||o.full_case_count===MODEL_SUITES[suite]);
  require(o.schema_version===1&&o.workflow_id==="model-evaluation"&&o.mode==="live"&&o.fixture_only===false&&(o.provider==="textgenhub.chatgpt"||o.provider==="deepseek")&&o.output_control==="advisory"&&o.output_token_target===1500&&o.max_case_attempts===(reduced?8:80)&&o.max_run_attempts===(reduced?8:600)&&o.case_count===case_count&&o.actual_cost_usd===null);
- const model_selection=o.model_selection===undefined?null:parseEvaluationSelection(o.model_selection);
- require(o.provider==="deepseek"?!!model_selection&&"provider" in model_selection:!model_selection||"model" in model_selection);
+ const model_selection=o.model_selection===undefined?null:parseLlmSelection(o.model_selection);
+ require((o.provider==="deepseek")===!!(model_selection&&"provider" in model_selection));
  const source=obj(o.source),commit=str(source.commit);require(/^[a-f0-9]{40,64}$/.test(commit)&&typeof source.dirty==="boolean");
  const model_sha256=suite==="longitudinal-r4"?hash(o.model_sha256):null;require(suite==="longitudinal-r4"||o.model_sha256===null);
  const historical_review=suite==="memory-review-4vr"?parseHistoricalReview(o.historical_review):null;

@@ -159,7 +159,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByText("Conservative reservation",{exact:false})).toBeVisible();
  await page.getByLabel("I authorize one paid DeepSeek diagnostic call.").check();
  await diagnostic.click();
- expect(posted).toEqual({workflow_id:"provider-id",plan:{mode:"deepseek-pilot",authorized:true}});
+ expect(posted).toEqual({workflow_id:"provider-id",plan:{mode:"deepseek-pilot",authorized:true,model:"deepseek-flash"}});
  await expect(page.getByText("Dispatch accepted.",{exact:false})).toBeVisible();
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
  await page.screenshot({path:info.outputPath("direct-n8n-console.png"),fullPage:true});

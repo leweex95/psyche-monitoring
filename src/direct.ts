@@ -1,4 +1,4 @@
-import type {ModelSelection} from "./modelSelection";
+import type {LlmSelection,DeepSeekModel} from "./modelSelection";
 import {parseLiveSafety,type LiveSafetyReport} from "./liveSafety.ts";
 import {parseReport,type Report} from "./report.ts";
 import {parseSafety,type SafetyReport} from "./safety.ts";
@@ -33,7 +33,7 @@ export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[]
 export interface Inspection extends Omit<Execution,"data_kind"|"decision"|"output_available">{detail:Detail|null;alert:AlertEvidence|null}
 export type LivePlan={mode:"live";authorized:true;profiles:string[];openai_model:string;repetitions:number;max_output_tokens:number};
 export type VerificationScope="reduced"|"full";
-export type LaunchPlan={mode:"deepseek-pilot"|"deepseek-full";authorized:true}|{mode:"provider-daily";authorized:true;scope?:VerificationScope}|{mode:"safety"|"retrieval";scope?:VerificationScope}|LivePlan|{mode:ModelKind|"safety-live";authorized:true;scope?:VerificationScope;model_selection?:ModelSelection|{provider:"deepseek"}};
+export type LaunchPlan={mode:"deepseek-pilot"|"deepseek-full";authorized:true;model?:DeepSeekModel}|{mode:"provider-daily";authorized:true;scope?:VerificationScope}|{mode:"safety"|"retrieval";scope?:VerificationScope}|LivePlan|{mode:ModelKind|"safety-live";authorized:true;scope?:VerificationScope;model_selection?:LlmSelection};
 const idPattern=/^[A-Za-z0-9_-]{1,96}$/;
 const statusSet=new Set(["new","running","waiting","success","error","canceled","crashed","unknown"]);
 const triggerSet=new Set(["cli","error","integrated","internal","manual","retry","trigger","webhook","evaluation","chat","unknown"]);
