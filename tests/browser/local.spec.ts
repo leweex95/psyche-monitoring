@@ -136,7 +136,8 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByLabel("I confirm these tariffs").check();
  await page.getByRole("button",{name:"Save monetary policy"}).click();
  await expect(page.getByText("Budget policy saved.",{exact:false})).toBeVisible();
- expect(budgetPosted).toMatchObject({authorized:true,max_run_usd:30,max_daily_reserved_usd:60,max_total_reserved_usd:60,catalog:{rates:expect.arrayContaining([expect.objectContaining({model:"deepseek-flash",cache_hit_input_usd_per_million:"0.1"})])}});
+ expect(budgetPosted).toMatchObject({authorized:true,max_run_usd:30,max_daily_reserved_usd:60,catalog:{rates:expect.arrayContaining([expect.objectContaining({model:"deepseek-flash",cache_hit_input_usd_per_million:"0.1"})])}});
+ expect(budgetPosted).not.toHaveProperty("max_total_reserved_usd");
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
  await page.screenshot({path:info.outputPath("finops-budget-policy.png"),fullPage:true});
  await expect(page.getByRole("table",{name:"Provider and model accounting"})).toBeVisible();
