@@ -1,3 +1,4 @@
+import {CloseButton} from "./CloseButton";
 import {useEffect,useRef,useState} from "react";
 import type {WorkflowControlRow} from "./workflowControl";
 import {money} from "./budget";
@@ -13,7 +14,7 @@ export function WorkflowInspectorDrawer({row,endpoint,costRuns,onClose,onHistory
  useEffect(()=>{const el=dialog.current;if(!el)return;el.showModal();return()=>el.close()},[]);
  async function copy(value:string){try{await navigator.clipboard.writeText(value);setCopyState("Copied")}catch{setCopyState("Clipboard unavailable")}}
  return <dialog ref={dialog} className="control-drawer" aria-label={"Workflow inspector: "+row.name} onCancel={onClose} onClick={e=>{if(e.target===e.currentTarget)onClose()}}>
-  <div className="drawer-heading"><div><span className="eyebrow">Workflow inspector</span><h2>{row.displayName}</h2><p className="muted small">{row.purpose}</p></div><button className="secondary" onClick={onClose}>Close</button></div>
+  <div className="drawer-heading"><div><span className="eyebrow">Workflow inspector</span><h2>{row.displayName}</h2><p className="muted small">{row.purpose}</p></div><CloseButton onClick={onClose}/></div>
   <div className="drawer-body">
    <section><h3>Schedule</h3><dl className="facts"><dt>Scheduled</dt><dd>{row.schedule.enabled?"Yes":"No"}</dd><dt>Next run</dt><dd>{row.schedule.nextRunAt?new Date(row.schedule.nextRunAt).toLocaleString():"Unavailable"}</dd></dl></section>
    <section><h3>Cost breakdown</h3><span className="control-outcome no_data">{row.cost.source}</span><dl className="facts"><dt>Last run</dt><dd>{money(row.cost.lastRunUsd)}</dd><dt>Selected window</dt><dd>{money(row.cost.windowUsd)}</dd><dt>Attribution</dt><dd>{row.cost.source==="unavailable"?"Unattributed":"Estimated from local FinOps evidence"}</dd></dl>{providers.length>0&&<ul className="drawer-runs">{providers.map(p=><li key={JSON.stringify([p.provider,p.requested_model,p.served_model,p.evidence_kind])}><strong>{p.provider}</strong><small>Requested: {p.requested_model??"Unavailable"} · Served: {p.served_model??"Unavailable"}</small><small>{money(p.estimated)} · {p.priced}/{p.attempts} priced</small></li>)}</ul>}<p className="muted small">Known estimates only. Billing and unpriced attempts may be unavailable.</p></section>

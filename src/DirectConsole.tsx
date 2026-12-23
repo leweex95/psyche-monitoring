@@ -1,3 +1,4 @@
+import {CloseButton} from "./CloseButton";
 import {useEscapeClose} from "./useEscapeClose";
 
 import {VerificationScopeSelect} from "./VerificationScopeSelect";
@@ -77,7 +78,7 @@ function RunDialog({workflow,liveEnabled,browserBlocked,deepseekStatus,dispatchA
  const browser=browserKind(workflow.kind),pilot=workflow.kind==="provider";
  const modelKind=isModelKind(workflow.kind)?workflow.kind:null;
  if(workflow.kind==="provider-daily")return <div className="dialog-overlay"><section className="direct-dialog" role="dialog" aria-modal="true" aria-label="Run workflow">
-  <div className="trace-title"><h2>Provider reliability</h2><button className="secondary" onClick={onClose}>Close</button></div>
+  <div className="trace-title"><h2>Provider reliability</h2><CloseButton onClick={onClose}/></div>
   <VerificationScopeSelect scope={scope} disabled={busy} onChange={next=>{setScope(next);setApproved(false)}}/>
   <p>{scope==="reduced"?"Checks one provider, alternating by UTC day.":"Checks one short response from each provider."} Only one run per UTC day is allowed.</p>
   {workflow.scope_supported!==true&&<p role="alert" className="direct-notice">This workflow needs the bounded verification graph upgrade.</p>}
@@ -89,7 +90,7 @@ function RunDialog({workflow,liveEnabled,browserBlocked,deepseekStatus,dispatchA
  const scopeRequired=workflow.kind==="safety"||workflow.kind==="retrieval"||browser;
  const canRun=!busy&&dispatchAvailable&&(!scopeRequired||workflow.scope_supported===true)&&(!browser||validModel&&(provider==="deepseek"?deepseekStatus?.ready===true:!browserBlocked))&&(!pilot||liveEnabled&&approved&&!!deepModel);
  return <div className="dialog-overlay" role="presentation"><section className="direct-dialog" role="dialog" aria-modal="true" aria-label="Run workflow">
-  <div className="trace-title"><div><span className="eyebrow">Run configuration</span><h2>{workflowLabel(workflow).name}</h2></div><button className="secondary" disabled={busy} onClick={onClose}>Close</button></div>
+  <div className="trace-title"><div><span className="eyebrow">Run configuration</span><h2>{workflowLabel(workflow).name}</h2></div><CloseButton disabled={busy} onClick={onClose}/></div>
   <div className="dialog-content">
    {!browser&&<VerificationScopeSelect scope={scope} disabled={busy} onChange={next=>{setScope(next);setApproved(false)}}/>}
    {scopeRequired&&workflow.scope_supported!==true&&<p role="alert" className="direct-notice">This workflow needs the bounded verification backend and n8n graph upgrade before it can run.</p>}

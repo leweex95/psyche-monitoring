@@ -37,6 +37,8 @@ test("select all queues available workflows and exposes provider limitations",as
  await expect(config.getByLabel("LLM input")).toHaveValue("chatgpt");
  await expect(config.getByLabel("ChatGPT model")).toHaveValue("GPT-6 Luna");
  await expect(config.getByLabel("ChatGPT effort")).toHaveValue("Medium");
+ await expect(config.getByRole("group",{name:"LLM input"}).getByLabel("Validation set")).toHaveCount(0);
+ await expect(config.getByRole("group",{name:"Validation set"}).getByLabel("Validation set")).toHaveValue("reduced");
  await expect(config.getByRole("button",{name:"Trigger workflow"})).toBeEnabled();
  await page.keyboard.press("Escape");
  await expect(config).toHaveCount(0);
@@ -54,7 +56,12 @@ test("select all queues available workflows and exposes provider limitations",as
  await expect(batch).toBeVisible();
  await batch.locator("summary").filter({hasText:"Conversation quality"}).click();
  await batch.getByLabel("LLM input").selectOption("deepseek");
- await expect(batch.getByText("DeepSeek API is ready for bounded evaluations.")).toBeVisible();
+ await expect(batch.getByText("DeepSeek API is ready for evaluations.")).toBeVisible();
+ await expect(batch.getByText("Paid API request", {exact:true})).toBeVisible();
+ await expect(batch.getByLabel("DeepSeek model")).toHaveValue("deepseek-flash");
+ await batch.getByLabel("DeepSeek model").fill("unsupported");
+ await expect(batch.getByRole("button",{name:"Start batch"})).toBeDisabled();
+ await batch.getByLabel("DeepSeek model").fill("deepseek-flash");
  await batch.getByRole("button",{name:"Start batch"}).click();
  await expect(batch.getByRole("button",{name:"Done"})).toBeVisible({timeout:30000});
  expect(launches.map(x=>x.workflow_id).sort()).toEqual(["a","b","c"]);

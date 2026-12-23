@@ -1,9 +1,10 @@
-import {useState} from "react";
+import {useId,useState} from "react";
 import type {DirectClient,VerificationScope,LaunchPlan} from "./direct";
 import {parseQuote,quoteReason,money} from "./budget";
 import {validDeepSeekModel,type DeepSeekModel} from "./modelSelection";
 
 export function ProviderReservation({client,scope,enabled,onChange,onFinops}:{client:DirectClient;scope:VerificationScope;enabled:boolean;onChange:(model:DeepSeekModel|null,approved:boolean)=>void;onFinops:()=>void}){
+ const listId=useId();
  const [model,setModel]=useState("deepseek-flash"),[quote,setQuote]=useState<ReturnType<typeof parseQuote>|null>(null);
  const [approved,setApproved]=useState(false),[checking,setChecking]=useState(false),[error,setError]=useState("");
  const valid=validDeepSeekModel(model);
@@ -16,8 +17,9 @@ export function ProviderReservation({client,scope,enabled,onChange,onFinops}:{cl
   finally{setChecking(false)}
  }
  return <fieldset><legend>DeepSeek API configuration</legend>
-  <label className="direct-label">DeepSeek model<input aria-label="DeepSeek model" list="deepseek-models" value={model} disabled={checking} onChange={e=>{const next=e.target.value;setModel(next);setQuote(null);setApproved(false);setError("");onChange(validDeepSeekModel(next)?next:null,false)}}/></label>
-  <datalist id="deepseek-models"><option value="deepseek-flash"/><option value="deepseek-v4-pro"/></datalist>
+  <p><strong>Paid API request</strong></p>
+  <label className="direct-label">DeepSeek model<input aria-label="DeepSeek model" list={listId} value={model} disabled={checking} onChange={e=>{const next=e.target.value;setModel(next);setQuote(null);setApproved(false);setError("");onChange(validDeepSeekModel(next)?next:null,false)}}/></label>
+  <datalist id={listId}><option value="deepseek-flash"/><option value="deepseek-v4-pro"/></datalist>
   {!valid&&<p className="direct-notice">Supported models are deepseek-flash and deepseek-v4-pro.</p>}
   <button className="secondary" disabled={!enabled||!valid||checking} onClick={()=>void check()}>{checking?"Checking…":"Check monetary reservation"}</button>
   {error&&<p role="alert" className="direct-notice">{error}</p>}

@@ -1,3 +1,4 @@
+import {CloseButton} from "./CloseButton";
 import {WorkflowHealthOverview} from "./WorkflowHealthOverview";
 import {useEffect,useState} from "react";
 import {Findings,OutcomeChart} from "./OverviewPanels";
@@ -161,7 +162,7 @@ export function EvaluationResults({client,snapshot,connected,onOpen}:{client:Dir
    {!connected?<p className="direct-notice">Evaluation evidence unavailable while disconnected.</p>:rows===null?<p className="muted">Loading evaluation evidence…</p>:rows.length?<div className="table-scroll"><table aria-label="Evaluation results"><thead><tr><th>Evaluation</th><th>Quality</th><th>Safety</th><th>Latency</th><th>Observed</th><th>Evidence</th></tr></thead><tbody>{rows.map(r=>{const s=signals(r.output);return <tr key={r.eid}><th>{r.name}<small>#{r.eid}</small></th><td>{s.quality}</td><td>{s.safety}</td><td>{s.latency}</td><td>{date(r.started)}</td><td><button className="text-button" onClick={()=>onOpen(r.wid,r.eid)}>Inspect →</button>{model(r.output)&&<button className="text-button" onClick={()=>setSelected(r.eid)}>Compare</button>}</td></tr>})}</tbody></table></div>:<p className="muted">No validated evaluation outputs observed.</p>}
    {failed&&<p role="status" className="direct-notice">Some execution evidence is unavailable.</p>}
   </section>
-  {current&&candidate&&<section className="panel"><div className="trace-title"><h2>Compare run #{current.eid}</h2><button className="secondary" onClick={()=>setSelected("")}>Close comparison</button></div>
+  {current&&candidate&&<section className="panel"><div className="trace-title"><h2>Compare run #{current.eid}</h2><CloseButton label="Close comparison" onClick={()=>setSelected("")}/></div>
    <label className="direct-label">Historical baseline<select value={baseline} onChange={e=>setBaseline(e.target.value)}><option value="">Select execution</option>{history.map(e=><option key={e.id} value={e.id}>#{e.id} · {date(e.started_ms)}</option>)}</select></label>
    {!history.length&&<p className="muted">No matching historical definitions observed.</p>}
    {old&&!compatible&&<p className="direct-notice">Existing evaluation contracts differ. Inspect the runs for provenance.</p>}
