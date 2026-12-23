@@ -173,7 +173,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();
  await openWorkflowHistory(page,"Provider benchmark");
  offline=true;
- await expect(page.getByText("Monitor unreachable",{exact:true})).toBeVisible({timeout:15000});
+ await expect(page.locator("header").getByText("Disconnected",{exact:true})).toBeVisible({timeout:15000});
  await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeDisabled();
  offline=false;
  await expect(page.locator("header").getByText("Connected",{exact:true})).toBeVisible({timeout:15000});

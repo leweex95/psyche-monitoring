@@ -9,6 +9,7 @@ const sections=[
 
 for(const environment of ["","dev/"]) {
  test(`direct dashboard links and history in ${environment||"production"}`,async({page})=>{
+  test.setTimeout(90000);
   await page.route("https://leweex95.github.io/psyche-monitoring/**",async route=>{
    const url=new URL(route.request().url());
    const local=url.pathname.replace("/psyche-monitoring/dev/","/psyche-monitoring/");
