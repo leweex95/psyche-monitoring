@@ -182,3 +182,26 @@ test("FinOps token totals preserve unknown coverage and subset counts",()=>{
  assert.deepEqual(totals.cached_input_tokens,{tokens:80,observed:1,total:2});
  assert.deepEqual(totals.reasoning_output_tokens,{tokens:null,observed:0,total:2});
 });
+
+test("FinOps validates token prices and aggregates workflow category evidence",()=>{
+ const ledger=costReport(0.0018).finops!,e=ledger.entries[0];
+ const details={rates_usd_per_million:{input:null,cache_hit:0.5,cache_miss:2,output:4},
+  estimated_usd:{input:null,cache_hit:0.0002,cache_miss:0.0012,output:0.0004}};
+ const entry={...e,input_tokens:1000,output_tokens:100,cached_input_tokens:400,uncached_input_tokens:600,
+  reasoning_output_tokens:20,pricing_method:"cache_tiered",price_details:details};
+ assert.equal(parseFinOpsLedger({...ledger,entries:[entry]}).entries[0].price_details?.estimated_usd.cache_hit,0.0002);
+ assert.throws(()=>parseFinOpsLedger({...ledger,entries:[{...entry,price_details:{...details,estimated_usd:{...details.estimated_usd,cache_hit:1}}}]}));
+ const group={provider:"deepseek",requested_model:"test-model",served_model:"test-model",evidence_kind:"provider_probe",
+  potential_attempts:1,observed_attempts:1,passed_probes:1,failed_probes:0,returned_invocations:null,failed_invocations:null,
+  indeterminate_attempts:0,duration_samples:0,duration_sum_ms:null,input:{sum:1000,observed:1},output:{sum:100,observed:1},
+  token_usage:{cached_input_tokens:{sum:400,observed:1},uncached_input_tokens:{sum:600,observed:1},reasoning_output_tokens:{sum:20,observed:1}},
+  cost_breakdown:{input:{sum:null,observed:0},cache_hit:{sum:0.0002,observed:1},cache_miss:{sum:0.0012,observed:1},output:{sum:0.0004,observed:1}},
+  priced_attempts:1,estimated_cost_usd:0.0018,actual_cost_usd:null};
+ const run={id:"42",workflow_id:"w",started_ms:1000,stopped_ms:2000,status:"success",data_kind:"live",output_available:true,
+  estimated_cost_usd:0.0018,actual_cost_usd:null,priced_attempts:1,unpriced_or_indeterminate_attempts:0,coverage:"complete",
+  pricing_version:"a".repeat(64),provider_groups:[group]};
+ const history={schema_version:1,currency:"USD",connected:true,last_sync_ms:2000,limited:false,runs:[run]};
+ const g=providerBreakdown(parseFinOpsHistory(history).runs)[0];
+ assert.equal(g.cached,400);assert.equal(g.costs.cache_miss.sum,0.0012);
+ assert.throws(()=>parseFinOpsHistory({...history,runs:[{...run,provider_groups:[{...group,cost_breakdown:{...group.cost_breakdown,cache_hit:{sum:2,observed:1}}}]}]}));
+});
