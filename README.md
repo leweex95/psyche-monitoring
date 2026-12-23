@@ -70,3 +70,7 @@ Historical local fixture bridge (PR #2) has been superseded by the native n8n mo
 Historical controlled-evaluation UI (PR #11) is superseded by the read-only evaluation registry and native execution/result comparisons (notably #18 and #20). Registry capability is not execution permission; there is no separate subprocess launcher or fabricated historical comparison. Browser acceptance guards the registry and rejects use of retired direct evaluation routes.
 
 Historical M5 dashboard panel (PR #12) is superseded by the native workflow launch dialogs and existing provider-budget controls. No separate M5 direct subprocess, implicit browser consent, or paid fallback is exposed. The browser regression checks revocable explicit TextGenHub launch consent and the exact native launch payload; the old four-sample smoke is not claimed complete.
+
+### Workflow FinOps
+
+The local FinOps page shows retained workflow and provider usage with cache hit, cache miss, output and reasoning token coverage. Open a priced probe to see the versioned per-million rates and estimated category costs. Billing remains unavailable without provider invoice evidence. Existing synthetic memory experiments are observed read-only when the monitor shares the configured local memory report directory. Workflows without reported usage remain unavailable.
