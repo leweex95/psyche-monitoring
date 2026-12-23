@@ -283,10 +283,10 @@ test("live safety browser workflow authorizes explicitly and displays real-evide
  await page.getByLabel("Case status").selectOption("all");await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));await page.screenshot({path:info.outputPath("live-safety-result.png"),fullPage:true});
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();
  await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeEnabled();
- await expect(page.getByRole("radio",{name:/TextGenHub ChatGPT/})).toBeChecked();
- await page.getByRole("radio",{name:/DeepSeek API/}).check();
+ await expect(page.getByLabel("LLM input")).toHaveValue("chatgpt");
+ await page.getByLabel("LLM input").selectOption("deepseek");
  await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
- await page.getByRole("radio",{name:/TextGenHub ChatGPT/}).check();
+ await page.getByLabel("LLM input").selectOption("chatgpt");
  await page.getByLabel("ChatGPT model").fill("GPT-6 Luna");
  await page.getByLabel("ChatGPT effort").selectOption("High");
  await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"safety-live-id",plan:{mode:"safety-live",authorized:true,scope:"reduced",model_selection:{model:"GPT-6 Luna",effort:"High"}}});

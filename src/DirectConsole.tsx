@@ -1,4 +1,4 @@
-import {CHATGPT_EFFORTS,DEFAULT_CHATGPT_SELECTION,validChatGPTModel,type ChatGPTEffort} from "./modelSelection";
+
 import {VerificationScopeSelect} from "./VerificationScopeSelect";
 import type {VerificationScope} from "./direct";
 import {ProductOverview,EvaluationResults,sections,type Section} from "./MonitoringScreens";
@@ -26,6 +26,7 @@ import type {Trace} from "./telemetry";
 import {WorkflowControlPanel} from "./WorkflowControlPanel";
 import {WorkflowBatchDialog} from "./WorkflowBatchDialog";
 import {workflowLabel} from "./workflowCatalog";
+import {WorkflowRunSettings,defaultEvaluationSettings,evaluationPlan,validEvaluationSettings} from "./WorkflowRunSettings";
 import {evidenceState} from "./evidenceState";
 const fmt=(ms:number|null|undefined)=>ms==null?"—":new Date(ms).toLocaleString();
 const short=(ms:number|null|undefined)=>ms==null?"—":new Date(ms).toLocaleTimeString();
@@ -63,12 +64,12 @@ function TraceView({inspection,stale}:{inspection:Inspection;stale:boolean}){
 const browserKind=(kind:WorkflowKind|null)=>kind==="safety-live"||kind==="provider-daily"||isModelKind(kind);
 const blockedBrowser=(snapshot:Snapshot|null)=>!!snapshot&&(!!snapshot.browser_lease&&snapshot.browser_lease.state!=="unclaimed"||snapshot.browser_session_lock==="present"||snapshot.browser_session_lock==="unavailable");
 const isModelEvaluation=(o:Output):o is ModelEvaluation=>"workflow_id" in o&&o.workflow_id==="model-evaluation";
-function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClose,onRun,busy,client}:{workflow:Workflow;liveEnabled:boolean;browserBlocked:boolean;dispatchAvailable:boolean;onClose:()=>void;onRun:(p:LaunchPlan)=>void;busy:boolean;client:DirectClient}){
+function RunDialog({workflow,liveEnabled,browserBlocked,deepseekStatus,dispatchAvailable,onClose,onRun,busy,client}:{workflow:Workflow;liveEnabled:boolean;browserBlocked:boolean;deepseekStatus?:import("./WorkflowRunSettings").DeepSeekStatus;dispatchAvailable:boolean;onClose:()=>void;onRun:(p:LaunchPlan)=>void;busy:boolean;client:DirectClient}){
  const [approved,setApproved]=useState(false);
  const [scope,setScope]=useState<VerificationScope>("reduced");
- const [provider,setProvider]=useState<"chatgpt"|"deepseek">("chatgpt");
- const [model,setModel]=useState(DEFAULT_CHATGPT_SELECTION.model),[effort,setEffort]=useState<ChatGPTEffort>(DEFAULT_CHATGPT_SELECTION.effort);
- const validModel=validChatGPTModel(model);
+ const [settings,setSettings]=useState(defaultEvaluationSettings);
+ const {provider}=settings;
+ const validModel=validEvaluationSettings(settings);
  const [quote,setQuote]=useState<Quote|null>(null),[quoteError,setQuoteError]=useState(""),[quoting,setQuoting]=useState(false);
  const browser=browserKind(workflow.kind),pilot=workflow.kind==="provider";
  const modelKind=isModelKind(workflow.kind)?workflow.kind:null;
@@ -87,29 +88,19 @@ function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClos
   <label className="approval"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>Authorize {scope==="reduced"?"one provider check":"one check per provider"}.</label>
   <div className="dialog-actions"><button className="primary" disabled={!approved||busy||!liveEnabled||browserBlocked||!dispatchAvailable||workflow.scope_supported!==true} onClick={()=>onRun({mode:"provider-daily",authorized:true,scope})}>Run checks</button></div>
  </section></div>;
- const unsupported=browser&&provider==="deepseek";
+
  const scopeRequired=workflow.kind==="safety"||workflow.kind==="retrieval"||browser;
- const canRun=!busy&&dispatchAvailable&&!unsupported&&(!scopeRequired||workflow.scope_supported===true)&&(!browser||!browserBlocked&&validModel)&&(!pilot||liveEnabled&&approved&&quote?.allowed===true);
+ const canRun=!busy&&dispatchAvailable&&(!scopeRequired||workflow.scope_supported===true)&&(!browser||validModel&&(provider==="deepseek"?deepseekStatus?.ready===true:!browserBlocked))&&(!pilot||liveEnabled&&approved&&quote?.allowed===true);
  return <div className="dialog-overlay" role="presentation"><section className="direct-dialog" role="dialog" aria-modal="true" aria-label="Run workflow">
   <div className="trace-title"><div><span className="eyebrow">Run configuration</span><h2>{workflowLabel(workflow).name}</h2></div><button className="secondary" disabled={busy} onClick={onClose}>Close</button></div>
   <div className="dialog-content">
-   <VerificationScopeSelect scope={scope} disabled={busy} onChange={next=>{setScope(next);setApproved(false);setQuote(null);setQuoteError("")}}/>
+   {!browser&&<VerificationScopeSelect scope={scope} disabled={busy} onChange={next=>{setScope(next);setApproved(false);setQuote(null);setQuoteError("")}}/>}
    {scopeRequired&&workflow.scope_supported!==true&&<p role="alert" className="direct-notice">This workflow needs the bounded verification backend and n8n graph upgrade before it can run.</p>}
    {!dispatchAvailable&&<p role="alert" className="direct-notice">Workflow dispatch unavailable. Reconnect or wait for current workflow state.</p>}
-   {browserBlocked&&<p role="alert" className="direct-notice">TextGenHub browser admission is blocked. Review the local session before running.</p>}
-   {browser&&<fieldset><legend>LLM input</legend>
-    <div className="provider-inputs">
-     <label className="provider-option"><input type="radio" name="llm-input" checked={provider==="chatgpt"} onChange={()=>setProvider("chatgpt")}/><span><strong>TextGenHub ChatGPT</strong><small>Browser evaluation</small></span></label>
-     <label className="provider-option"><input type="radio" name="llm-input" checked={provider==="deepseek"} onChange={()=>setProvider("deepseek")}/><span><strong>DeepSeek API</strong><small>Evaluation adapter not yet verified</small></span></label>
-    </div>
-    {provider==="chatgpt"&&<div className="model-selection-fields">
-     <label className="direct-label">ChatGPT model<input aria-label="ChatGPT model" value={model} maxLength={80} onChange={e=>setModel(e.target.value)}/></label>
-     <label className="direct-label">Effort<select aria-label="ChatGPT effort" value={effort} onChange={e=>setEffort(e.target.value as ChatGPTEffort)}>{CHATGPT_EFFORTS.map(v=><option key={v}>{v}</option>)}</select></label>
-     <small className="muted">Enter the exact model label shown in your ChatGPT picker. The run stops if the selection cannot be applied.</small>
-    </div>}
-   </fieldset>}
+   {browserBlocked&&(!browser||provider==="chatgpt")&&<p role="alert" className="direct-notice">TextGenHub browser admission is blocked. Review the local session before running.</p>}
+   {browser&&<WorkflowRunSettings value={{...settings,scope}} deepseekStatus={deepseekStatus} disabled={busy} onChange={s=>{setSettings(s);setScope(s.scope)}}/>}
    {pilot&&<fieldset><legend>Model configuration</legend><p>DeepSeek API · deepseek-flash</p></fieldset>}
-   {unsupported?<p className="direct-notice">DeepSeek evaluation is unavailable for this workflow. The endpoint diagnostic cannot run this suite.</p>:browser?<><p className="direct-notice">{scope==="reduced"?"Runs one frozen case with at most eight browser calls for model evaluations.":workflow.kind==="safety-live"?"Runs 18 frozen safety cases.":modelKind==="eval-memory-review-4vr"?"Reviews 12 blind batches of frozen historical synthetic results.":"Runs the frozen evaluation cases for this suite."} Browser usage and billing may be unavailable. No paid fallback.</p>
+   {browser?<><p className="direct-notice">{scope==="reduced"?"Runs one frozen case with at most eight browser calls for model evaluations.":workflow.kind==="safety-live"?"Runs 18 frozen safety cases.":modelKind==="eval-memory-review-4vr"?"Reviews 12 blind batches of frozen historical synthetic results.":"Runs the frozen evaluation cases for this suite."} {provider==="deepseek"?"DeepSeek requests use the shared approved budget.":"Browser usage and billing may be unavailable. No paid fallback."}</p>
     <p className="muted small">Trigger workflow starts the configured evaluation.</p></>
    :pilot?<><p className="direct-notice">One diagnostic call, up to 64 output tokens. This tests the DeepSeek endpoint using the provider reliability workflow. It does not validate the other evaluation suites.</p>
     {!liveEnabled&&<p className="direct-notice">Paid execution is disabled by the local host.</p>}
@@ -119,7 +110,7 @@ function RunDialog({workflow,liveEnabled,browserBlocked,dispatchAvailable,onClos
     <label className="approval"><input type="checkbox" disabled={!quote?.allowed||quoting} checked={approved} onChange={e=>setApproved(e.target.checked)}/>{scope==="reduced"?"I authorize one paid DeepSeek diagnostic call.":"I authorize the three paid DeepSeek benchmark probes."}</label></>
    :<p className="direct-notice">{workflow.kind==="safety"?"Checks the safety fallback with predefined examples. This workflow does not use a language model.":"Checks local memory retrieval with predefined examples. This workflow does not use a language model."}</p>}
   </div>
-  <div className="dialog-actions"><button className="primary" disabled={!canRun} onClick={()=>onRun(pilot?{mode:scope==="reduced"?"deepseek-pilot":"deepseek-full",authorized:true}:workflow.kind==="safety"?{mode:"safety",scope}:workflow.kind==="retrieval"?{mode:"retrieval",scope}:{mode:workflow.kind as import("./modelEvaluation").ModelKind|"safety-live",authorized:true,scope,model_selection:{model,effort}})}>{busy?"Submitting…":pilot?(scope==="reduced"?"Run diagnostic":"Run benchmark"):"Trigger workflow"}</button></div>
+  <div className="dialog-actions"><button className="primary" disabled={!canRun} onClick={()=>onRun(pilot?{mode:scope==="reduced"?"deepseek-pilot":"deepseek-full",authorized:true}:workflow.kind==="safety"?{mode:"safety",scope}:workflow.kind==="retrieval"?{mode:"retrieval",scope}:evaluationPlan(workflow.kind as import("./modelEvaluation").ModelKind|"safety-live",{...settings,scope}))}>{busy?"Submitting…":pilot?(scope==="reduced"?"Run diagnostic":"Run benchmark"):"Trigger workflow"}</button></div>
  </section></div>;
 }
 export function DirectConsole({showDeploymentStatus=false}:{showDeploymentStatus?:boolean}){
@@ -220,7 +211,7 @@ export function DirectConsole({showDeploymentStatus=false}:{showDeploymentStatus
   if(!w.managed)return "Read-only in console";
   if(!w.kind)return "No supported launch";
   if(busy||busyWorkflow||pending)return "Another run is pending";
-  if(browserKind(w.kind)&&blockedBrowser(snapshot)){
+  if(browserKind(w.kind)&&blockedBrowser(snapshot)&&(w.kind==="provider-daily"||!snapshot?.deepseek_evaluation?.ready)){
    if(snapshot?.browser_lease?.state==="claimed")return "Retained browser claim needs review";
    if(snapshot?.browser_session_lock==="present")return "All browser sessions busy";
    return "Browser availability unknown";
@@ -262,7 +253,7 @@ export function DirectConsole({showDeploymentStatus=false}:{showDeploymentStatus
   onBatch={ids=>{if(ids.every(id=>!batchReason(id)))setBatchIds(ids)}}
   onRun={wid=>{const w=snapshot?.workflows.find(x=>x.id===wid);if(w&&w.active&&w.managed&&w.kind)setAction(w)}}/></>}
  {view==="detail"&&<button className="secondary" onClick={()=>setView(destinations[detailSection])}>Back to {detailSection}</button>}
- {view==="detail"&&workflow&&<><div className="direct-selected"><div><span className="eyebrow">WORKFLOW HISTORY</span><h2>{workflow.name}</h2><p className="muted small">ID {workflow.id} · Definition {workflow.fingerprint?.slice(0,12)??"unknown"}</p></div><div className="actions"><a className="secondary" href={editor(workflow)} target="_blank" rel="noreferrer">Open in n8n ↗</a><button className="primary" disabled={!workflowLaunchAvailable(snapshot,workflow,connected,busy||busyWorkflow||pending)||browserKind(workflow.kind)&&blockedBrowser(snapshot)} onClick={()=>setAction(workflow)}>Run workflow</button></div></div>{browserKind(workflow.kind)&&snapshot?.browser_lease?.state==="claimed"&&<p role="status" className="direct-notice">Browser admission blocked · retained claim <span className="ops-hash">{snapshot.browser_lease.run_id}</span>. Review the original execution; do not retry.</p>}{browserKind(workflow.kind)&&snapshot?.browser_lease?.state==="unavailable"&&<p role="status" className="direct-notice">Browser admission unavailable. Review the local lease before another evaluation.</p>}{browserKind(workflow.kind)&&(snapshot?.browser_session_lock==="present"||snapshot?.browser_session_lock==="unavailable")&&<p role="status" className="direct-notice">TextGenHub session {snapshot.browser_session_lock==="present"?"lock present; ownership not established":"state unavailable"}. Review local browser state; do not retry.</p>}
+ {view==="detail"&&workflow&&<><div className="direct-selected"><div><span className="eyebrow">WORKFLOW HISTORY</span><h2>{workflow.name}</h2><p className="muted small">ID {workflow.id} · Definition {workflow.fingerprint?.slice(0,12)??"unknown"}</p></div><div className="actions"><a className="secondary" href={editor(workflow)} target="_blank" rel="noreferrer">Open in n8n ↗</a><button className="primary" disabled={!workflowLaunchAvailable(snapshot,workflow,connected,busy||busyWorkflow||pending)||browserKind(workflow.kind)&&blockedBrowser(snapshot)&&!snapshot?.deepseek_evaluation?.ready} onClick={()=>setAction(workflow)}>Run workflow</button></div></div>{browserKind(workflow.kind)&&snapshot?.browser_lease?.state==="claimed"&&<p role="status" className="direct-notice">Browser admission blocked · retained claim <span className="ops-hash">{snapshot.browser_lease.run_id}</span>. Review the original execution; do not retry.</p>}{browserKind(workflow.kind)&&snapshot?.browser_lease?.state==="unavailable"&&<p role="status" className="direct-notice">Browser admission unavailable. Review the local lease before another evaluation.</p>}{browserKind(workflow.kind)&&(snapshot?.browser_session_lock==="present"||snapshot?.browser_session_lock==="unavailable")&&<p role="status" className="direct-notice">TextGenHub session {snapshot.browser_session_lock==="present"?"lock present; ownership not established":"state unavailable"}. Review local browser state; do not retry.</p>}
  {((workflow.versions?.length??0)>1||!!selectedRow?.workflow_fingerprint&&!!workflow.fingerprint&&selectedRow.workflow_fingerprint!==workflow.fingerprint)&&<p className="direct-notice">Definition changed. Historical performance may differ across versions. Comparisons require matching known definitions.</p>}
  {workflow.versions?.length? <details className="panel"><summary>Observed definition versions ({workflow.versions.length})</summary><ul>{workflow.versions.map(v=><li key={v.fingerprint}><code>{v.fingerprint.slice(0,12)}</code> · First observed {fmt(v.first_seen_ms)} · Last observed {fmt(v.last_seen_ms)}{v.fingerprint===workflow.fingerprint?" · Current":""}</li>)}</ul></details>:null}
  {!workflow.managed&&<p className="direct-notice">Existing workflow is monitored read-only. Trigger it in the n8n editor; the execution will appear here automatically. Install a managed copy for dashboard execution.</p>}
@@ -279,7 +270,7 @@ export function DirectConsole({showDeploymentStatus=false}:{showDeploymentStatus
  </>}
  {view==="settings"&&<DailyProviderSetup enabled={!!snapshot?.live_enabled&&connected&&!busy} installed={!!snapshot?.workflows.some(w=>w.kind==="provider-daily")} onInstall={()=>void perform(async()=>{await client.install("provider-daily",true);setNotice("Daily provider workflow created and published.");})}/>}
  <footer>PSYCHE · Local execution evidence · Not clinical validation</footer></main>
- {batchIds&&<WorkflowBatchDialog client={client} workflows={(snapshot?.workflows??[]).filter(w=>batchIds.includes(w.id))} onClose={()=>setBatchIds(null)} onFinished={()=>void checkRef.current()}/>}
- {action&&<RunDialog client={client} workflow={action} liveEnabled={!!snapshot?.live_enabled} dispatchAvailable={workflowLaunchAvailable(snapshot,action,connected,busy||busyWorkflow||pending)} browserBlocked={browserKind(action.kind)&&blockedBrowser(snapshot)} busy={busy} onClose={()=>setAction(null)} onRun={plan=>{if(!workflowLaunchAvailable(snapshot,action,connected,busy||busyWorkflow||pending)||browserKind(action.kind)&&blockedBrowser(snapshot))return;void perform(async()=>{await client.launch(action.id,plan);setAction(null);setSelectedExecution("");setNotice("Dispatch accepted. Waiting for the exact n8n execution to appear.");})}}/>}
+ {batchIds&&<WorkflowBatchDialog client={client} workflows={(snapshot?.workflows??[]).filter(w=>batchIds.includes(w.id))} deepseekStatus={snapshot?.deepseek_evaluation} onClose={()=>setBatchIds(null)} onFinished={()=>void checkRef.current()}/>}
+ {action&&<RunDialog client={client} workflow={action} deepseekStatus={snapshot?.deepseek_evaluation} liveEnabled={!!snapshot?.live_enabled} dispatchAvailable={workflowLaunchAvailable(snapshot,action,connected,busy||busyWorkflow||pending)} browserBlocked={browserKind(action.kind)&&blockedBrowser(snapshot)} busy={busy} onClose={()=>setAction(null)} onRun={plan=>{if(!workflowLaunchAvailable(snapshot,action,connected,busy||busyWorkflow||pending)||browserKind(action.kind)&&!("model_selection" in plan&&plan.model_selection&&"provider" in plan.model_selection)&&blockedBrowser(snapshot))return;void perform(async()=>{await client.launch(action.id,plan);setAction(null);setSelectedExecution("");setNotice("Dispatch accepted. Waiting for the exact n8n execution to appear.");})}}/>}
  </div>;
 }
