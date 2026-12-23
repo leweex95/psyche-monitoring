@@ -38,10 +38,12 @@ test("select all queues available workflows and exposes provider limitations",as
  await expect(config.getByLabel("ChatGPT model")).toHaveValue("GPT-6 Luna");
  await expect(config.getByLabel("ChatGPT effort")).toHaveValue("Medium");
  await expect(config.getByRole("button",{name:"Trigger workflow"})).toBeEnabled();
+ await config.getByLabel("LLM input").selectOption("deepseek");
  await page.keyboard.press("Escape");
  await expect(config).toHaveCount(0);
  await table.getByRole("row",{name:/Conversation quality/}).getByRole("button",{name:"Run",exact:true}).click();
  await expect(config).toBeVisible();
+ await expect(config.getByLabel("LLM input")).toHaveValue("chatgpt");
  await config.getByRole("button",{name:"Close"}).click();
  await table.getByRole("checkbox",{name:"Select all available workflows in view"}).check();
  await expect(page.getByText("3 selected")).toBeVisible();
