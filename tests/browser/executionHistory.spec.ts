@@ -58,6 +58,7 @@ test("execution explorer and inspector agree with backend contract",async({page}
  await page.getByRole("button",{name:"Clear filters"}).click();
  await table.getByRole("button",{name:"#46"}).click();
  await expect(page.getByRole("heading",{name:"Execution #46"})).toBeVisible();
+ await page.getByRole("button",{name:"Claim Model Evaluation · Finished"}).click();
  await expect(page.getByText("Showing 20 retained iterations.")).toBeVisible();
  await capture(page,"after-inspector.png");
  await page.getByRole("button",{name:"Follow latest"}).click();
