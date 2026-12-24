@@ -1,3 +1,4 @@
+import "./monitor-status-help.css";
 import React,{useEffect,useState} from "react";
 import {createRoot} from "react-dom/client";
 import {isMonitoringOperator} from "./local";

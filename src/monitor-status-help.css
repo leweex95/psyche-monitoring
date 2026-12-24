@@ -1,0 +1,6 @@
+.monitor-status-help { position: relative; }
+.monitor-status-help .connection-card { cursor: pointer; font: inherit; }
+.monitor-status-help [role="tooltip"] { display: none; position: absolute; z-index: 20; top: calc(100% + 8px); right: 0; width: min(300px, 75vw); padding: 12px 14px; border: 1px solid #53647a; border-radius: 8px; background: #182332; color: #fff; font-size: 13px; line-height: 1.5; box-shadow: 0 6px 20px #0004; pointer-events: none; }
+.monitor-status-help:hover [role="tooltip"], .monitor-status-help:focus-within [role="tooltip"] { display: block; }
+.connection-guide { display: grid; gap: 10px; }
+.connection-guide pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border: 1px solid var(--border); border-radius: 8px; user-select: text; }
