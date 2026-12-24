@@ -1,7 +1,9 @@
 export const LOCAL_ORIGIN="http://127.0.0.1:8765";
+export const DEV_LOCAL_ORIGIN="http://127.0.0.1:18776";
 export const PAGES_ORIGIN="https://leweex95.github.io";
-export function monitoringApiOrigin(pageOrigin:string){
- return pageOrigin===PAGES_ORIGIN?LOCAL_ORIGIN:pageOrigin===LOCAL_ORIGIN?"":null;
+export function monitoringApiOrigin(pageOrigin:string,pagePath=typeof window==="undefined"?"":window.location.pathname){
+ if(pageOrigin===PAGES_ORIGIN)return pagePath.startsWith("/psyche-monitoring/dev/")?DEV_LOCAL_ORIGIN:LOCAL_ORIGIN;
+ return pageOrigin===LOCAL_ORIGIN?"":null;
 }
 
 // n8n advertises localhost for its editor. Browser sessions are host-specific.

@@ -1,13 +1,14 @@
 import {test,expect} from "@playwright/test";
+const preview="http://127.0.0.1:"+(process.env.PLAYWRIGHT_PREVIEW_PORT??"4173");
 test("authorized hosted development route connects to the local monitor",async({page})=>{
  const requests:string[]=[];
  await page.route("https://api.github.com/**",route=>route.fulfill({status:503,headers:{"access-control-allow-origin":"*"}}));
  await page.route("https://leweex95.github.io/psyche-monitoring/**",async route=>{
   const path=new URL(route.request().url()).pathname.replace("/psyche-monitoring/dev/","/psyche-monitoring/");
   if(path==="/psyche-monitoring/release.json")return route.fulfill({status:404});
-  await route.fulfill({response:await route.fetch({url:"http://127.0.0.1:4173"+path})});
+  await route.fulfill({response:await route.fetch({url:preview+path})});
  });
- await page.route("http://127.0.0.1:8765/**",async route=>{
+ await page.route("http://127.0.0.1:18776/**",async route=>{
   const path=new URL(route.request().url()).pathname;requests.push(path);
   const headers={"access-control-allow-origin":"https://leweex95.github.io","access-control-allow-headers":"authorization,content-type","access-control-allow-methods":"GET,POST,OPTIONS"};
   if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers});
@@ -30,7 +31,7 @@ test("development deployment status separates unreleased and unmerged commits an
   const path=new URL(route.request().url()).pathname;
   if(path.endsWith("/release.json"))return route.fulfill({json:{production:prod,development:{sha:dev,ref:"refs/heads/feature/example"}}});
   const local=path.replace("/psyche-monitoring/dev/","/psyche-monitoring/");
-  return route.fulfill({response:await route.fetch({url:"http://127.0.0.1:4173"+local})});
+  return route.fulfill({response:await route.fetch({url:preview+local})});
  });
  await page.route("https://api.github.com/**",route=>{
   const path=new URL(route.request().url()).pathname;
@@ -43,7 +44,7 @@ test("development deployment status separates unreleased and unmerged commits an
      {id:122,status:"completed",conclusion:"failure",updated_at:"2025-12-31T00:00:00Z"}]};
   return route.fulfill({json:body,headers:{"access-control-allow-origin":"*"}});
  });
- await page.route("http://127.0.0.1:8765/**",route=>route.fulfill({status:503,headers:{"access-control-allow-origin":"https://leweex95.github.io"}}));
+ await page.route("http://127.0.0.1:18776/**",route=>route.fulfill({status:503,headers:{"access-control-allow-origin":"https://leweex95.github.io"}}));
  await page.goto("https://leweex95.github.io/psyche-monitoring/dev/");
  await page.setViewportSize({width:1280,height:900});
  const status=page.locator("aside .deployment-status");
@@ -85,7 +86,7 @@ test("development deployment status separates unreleased and unmerged commits an
 test("unauthorized origins show the private access notice",async({page})=>{
  await page.route("https://example.com/**",async route=>{
   const path=new URL(route.request().url()).pathname;
-  return route.fulfill({response:await route.fetch({url:"http://127.0.0.1:4173"+(path==="/"?"/psyche-monitoring/":path)})});
+  return route.fulfill({response:await route.fetch({url:preview+(path==="/"?"/psyche-monitoring/":path)})});
  });
  const requests:string[]=[];page.on("request",r=>{if(r.url().includes("127.0.0.1:8765"))requests.push(r.url())});
  await page.goto("https://example.com/");
