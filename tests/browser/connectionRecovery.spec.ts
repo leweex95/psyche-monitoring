@@ -13,7 +13,7 @@ for(const prefix of ["/psyche-monitoring/","/psyche-monitoring/dev/"]){
    const local=path.replace("/psyche-monitoring/dev/","/psyche-monitoring/");
    return r.fulfill({response:await r.fetch({url:preview+local})});
   });
-  await page.route("http://127.0.0.1:"+(prefix.includes("/dev/")?"18776":"8765")+"/**",async r=>{
+  await page.route("http://127.0.0.1:8765/**",async r=>{
    if(mode==="offline")return r.abort("failed");
    const path=new URL(r.request().url()).pathname;
    const headers={"access-control-allow-origin":"https://leweex95.github.io","access-control-allow-headers":"authorization,content-type","access-control-allow-methods":"GET,POST,OPTIONS"};
