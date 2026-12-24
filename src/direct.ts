@@ -29,7 +29,9 @@ export interface OperationsData {schema_version:1;connected:boolean;last_sync_ms
 export interface DailyAcceptance {window_start_ms:number;window_end_ms:number;last_sync_ms:number|null;discovery_complete:boolean;completed_suites:number;expected_suites:number;completed_suite_cases:number;expected_cases:number;decision:"pass"|"not_verified";suites:{suite:string;expected_cases:number;workflow_id:string|null;scheduled_executions:string[];status:string}[]}
 export interface EvaluationSuite {id:string;operation:string;evaluator_version:string;engine_live_supported:boolean;monitor_dispatch_supported:boolean}
 export type Output=Report|SafetyReport|RetrievalReport|LiveSafetyReport|ModelEvaluation;
-export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[];source:string;observed_ms:number;output_state:string;output:Output|null;evaluation_progress?:RetrievalReport|null;model_evaluation_progress?:ModelEvaluation|null;live_safety_progress?:LiveSafetyReport|null}
+export interface NodeIterations {node_id:string;total:number;truncated:boolean;iterations:{index:number;status:TraceNode["status"];started_ms:number|null;finished_ms:number|null}[]}
+export interface DailyProviderProjection {schema_version:1;workflow_id:"provider-daily";execution_id:string;execution_status:"completed";decision:"pass"|"attention_required"}
+export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[];source:string;observed_ms:number;output_state:string;output:Output|null;node_iterations?:NodeIterations[];daily_provider?:DailyProviderProjection|null;last_event_ms?:number|null;evaluation_progress?:RetrievalReport|null;model_evaluation_progress?:ModelEvaluation|null;live_safety_progress?:LiveSafetyReport|null}
 export interface Inspection extends Omit<Execution,"data_kind"|"decision"|"output_available">{detail:Detail|null;alert:AlertEvidence|null}
 export type LivePlan={mode:"live";authorized:true;profiles:string[];openai_model:string;repetitions:number;max_output_tokens:number};
 export type VerificationScope="reduced"|"full";
@@ -107,11 +109,41 @@ export function parseInspection(v:unknown,expected:string):Inspection{
  const probes=arr(d.probes??[],120).map((v,i)=>{const p=obj(v);require(p.index===i&&typeof p.repetition==="number"&&Number.isInteger(p.repetition)&&p.repetition>=1&&p.repetition<=40,"Invalid probe identity");
  const status=str(p.status);require(["unobserved","running","passed","completed","failed","unsupported","blocked","executor_error","indeterminate","missing"].includes(status),"Invalid probe status");return {index:i,profile:str(p.profile),probe:str(p.probe),repetition:p.repetition as number,status}});
  const source=str(d.source);require(["n8n_saved_execution","n8n_event_bus_and_saved_execution","n8n_event_bus","n8n_metadata_only"].includes(source),"Invalid telemetry provenance");
- const raw=d.output;const output=raw===null?null:obj(raw).workflow_id==="safety-degraded"?parseSafety(raw):obj(raw).workflow_id==="retrieval-local"?parseRetrieval(raw,row.id):obj(raw).workflow_id==="model-evaluation"?parseModelEvaluation(raw,row.id):obj(raw).workflow_id==="safety-live"?parseLiveSafety(raw,row.id):parseReport(raw);
+ let daily:DailyProviderProjection|null=null;
+ let output:Output|null=null;
+ let invalidOutput=false;
+ const raw=d.output;
+ try {
+  const legacy=raw!=null&&obj(raw).workflow_id==="provider-daily";
+  const dailyRaw=d.daily_provider??(legacy?raw:null);
+  if(dailyRaw!=null){
+   const v=obj(dailyRaw);
+   require(v.workflow_id==="provider-daily"&&(v.schema_version===1||legacy&&v.schema_version===undefined)
+    &&(v.execution_id===row.id||legacy&&v.execution_id===undefined)
+    &&v.execution_status==="completed"&&["pass","attention_required"].includes(str(v.decision)),"Invalid daily provider output");
+   daily={schema_version:1,workflow_id:"provider-daily",execution_id:row.id,execution_status:"completed",decision:v.decision as DailyProviderProjection["decision"]};
+  }
+  if(raw!=null&&!legacy){
+   output=obj(raw).workflow_id==="safety-degraded"?parseSafety(raw):obj(raw).workflow_id==="retrieval-local"?parseRetrieval(raw,row.id):obj(raw).workflow_id==="model-evaluation"?parseModelEvaluation(raw,row.id):obj(raw).workflow_id==="safety-live"?parseLiveSafety(raw,row.id):parseReport(raw);
+   require(!output||"workflow_id" in output||!output.fixture_only,"CI fixture evidence is not operational");
+   const prefix="workflow_id" in output?output.workflow_id==="retrieval-local"?"n8n-retrieval-":output.workflow_id==="model-evaluation"?"n8n-eval-"+output.suite+"-":output.workflow_id==="safety-live"?"n8n-live-safety-":"n8n-safety-":"n8n-";
+   require(new RegExp("^"+prefix+row.id+"-\\d{13}$").test(output.run_id),"Output belongs to a different execution");
+  }
+ } catch {output=null;daily=null;invalidOutput=true}
+ let node_iterations:NodeIterations[]=[];
+ if(d.node_iterations!=null)try{
+  node_iterations=arr(d.node_iterations,120).map(raw=>{
+   const n=obj(raw),node_id=id(n.node_id);require(ids.has(node_id)&&Number.isSafeInteger(n.total)&&Number(n.total)>0,"Invalid node iterations");
+   const iterations=arr(n.iterations,20).map(raw=>{
+    const t=obj(raw),status=str(t.status);require(Number.isSafeInteger(t.index)&&Number(t.index)>=0&&Number(t.index)<Number(n.total)&&["running","finished","failed"].includes(status),"Invalid node iteration");
+    return {index:t.index as number,status:status as TraceNode["status"],started_ms:time(t.started_ms),finished_ms:time(t.finished_ms)};
+   });
+   require(new Set(iterations.map(t=>t.index)).size===iterations.length,"Duplicate node iteration");
+   return {node_id,total:n.total as number,truncated:bool(n.truncated)||iterations.length<Number(n.total),iterations};
+  });
+ }catch{node_iterations=[]}
  const progress=d.evaluation_progress==null?null:parseRetrieval(d.evaluation_progress,row.id,false);const modelProgress=d.model_evaluation_progress==null?null:parseModelEvaluation(d.model_evaluation_progress,row.id,false);const liveProgress=d.live_safety_progress==null?null:parseLiveSafety(d.live_safety_progress,row.id,false);const checkpoints=[progress,modelProgress,liveProgress].filter(v=>v!==null);require(checkpoints.length<=1&&(!checkpoints.length||output===null),"Conflicting checkpoints or validated output");
- require(!output||"workflow_id" in output||!output.fixture_only,"CI fixture evidence is not operational");
- if(output){const prefix="workflow_id" in output?output.workflow_id==="retrieval-local"?"n8n-retrieval-":output.workflow_id==="model-evaluation"?"n8n-eval-"+output.suite+"-":output.workflow_id==="safety-live"?"n8n-live-safety-":"n8n-safety-":"n8n-";require(new RegExp("^"+prefix+row.id+"-\\d{13}$").test(output.run_id),"Output belongs to a different execution");}
- return {...row,alert:o.alert===null?null:alert(o.alert),detail:{nodes,edges,probes,source,observed_ms:time(d.observed_ms)!,output_state:str(d.output_state),output,evaluation_progress:progress,model_evaluation_progress:modelProgress,live_safety_progress:liveProgress}};
+ return {...row,alert:o.alert===null?null:alert(o.alert),detail:{nodes,edges,probes,source,observed_ms:time(d.observed_ms)!,output_state:invalidOutput?"invalid":str(d.output_state),output,node_iterations,daily_provider:daily,last_event_ms:d.last_event_ms==null?null:time(d.last_event_ms),evaluation_progress:progress,model_evaluation_progress:modelProgress,live_safety_progress:liveProgress}};
 }
 export function parseDailyAcceptance(v:unknown):DailyAcceptance|null{
  if(v==null)return null;
@@ -128,7 +160,10 @@ export function parseOperations(v:unknown):OperationsData{
  const o=obj(v);require(o.schema_version===1,"Unsupported operations contract");
  const limit=o.history_limit;require(typeof limit==="number"&&Number.isInteger(limit)&&limit>0&&limit<=1000,"Invalid history limit");
  const executions=arr(o.executions,limit as number).map(execution);require(new Set(executions.map(e=>e.id)).size===executions.length,"Duplicate execution");
- return {schema_version:1,connected:bool(o.connected),last_sync_ms:time(o.last_sync_ms),discovery_limited:bool(o.discovery_limited),history_limit:limit as number,history_at_capacity:bool(o.history_at_capacity),executions:executions.filter(e=>e.data_kind!=="fixture"),daily_acceptance:parseDailyAcceptance(o.daily_acceptance)};
+ let daily_acceptance:DailyAcceptance|null=null;
+ // Historical acceptance is optional and cannot prevent execution history from loading.
+ try{daily_acceptance=parseDailyAcceptance(o.daily_acceptance)}catch{/* Unusable historical evidence */}
+ return {schema_version:1,connected:bool(o.connected),last_sync_ms:time(o.last_sync_ms),discovery_limited:bool(o.discovery_limited),history_limit:limit as number,history_at_capacity:bool(o.history_at_capacity),executions:executions.filter(e=>e.data_kind!=="fixture"),daily_acceptance};
 }
 export function parseEvaluationCatalog(v:unknown):EvaluationSuite[]{
  const o=obj(v);require(o.schema_version===1,"Unsupported evaluation catalog contract");

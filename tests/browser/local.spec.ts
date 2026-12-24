@@ -48,7 +48,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByRole("link",{name:"Open n8n ↗"})).toHaveAttribute("href","http://localhost:5678");
 
  await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();await page.getByRole("link",{name:"Execution history",exact:true}).click();
- await expect(page.getByText("Connect to n8n above to load this scheduled audit.")).toBeVisible();
+ await expect(page.getByText("Connect to the local monitor to load execution history.")).toBeVisible();
  await page.getByRole("button",{name:"Connection and settings"}).click();await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");
  await page.getByRole("button",{name:"Connect to n8n"}).click();
  await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();
@@ -90,12 +90,12 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByRole("button",{name:"Follow latest"}).click();
  await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();await page.getByRole("link",{name:"Execution history",exact:true}).click();
  await expect(page.getByRole("table",{name:"All execution history"})).toBeVisible();
- await expect(page.getByRole("list",{name:"Observed execution trends"})).toBeVisible();
+ await expect(page.getByRole("list",{name:"Observed execution trends"})).toHaveCount(0);
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
  await page.screenshot({path:info.outputPath("llmops-executions.png"),fullPage:true});
- await page.getByLabel("Status / provenance").selectOption("success");
+ await page.getByLabel("Execution status").selectOption("success");
  await expect(page.getByText("No matching retained executions.")).toBeVisible();
- await page.getByLabel("Status / provenance").selectOption("all");
+ await page.getByLabel("Execution status").selectOption("all");
  await page.getByRole("table",{name:"All execution history"}).getByRole("button",{name:"#42"}).click();
  await expect(page.getByRole("heading",{name:"Execution #42"})).toBeVisible();
  await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Model Evaluation",exact:true}).click();await page.getByRole("button",{name:"Evaluation tools"}).click();
