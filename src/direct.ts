@@ -169,5 +169,6 @@ export class DirectClient{
  async history(wid:string){return arr(await this.request("history/"+id(wid)),1000).map(execution).filter(e=>e.workflow_id===wid&&e.data_kind!=="fixture")}
  async inspect(executionId:string){return parseInspection(await this.request("execution/"+eid(executionId)),executionId)}
  async install(kind:WorkflowKind,schedule:boolean){return obj(await this.request("install",{kind,schedule,authorized:true}))}
+ async recoverBrowser(runId:string){return parseSnapshot(await this.request("browser-recovery",{run_id:runId,confirmed_quiescent:true}))}
  async launch(wid:string,plan:LaunchPlan){return obj(await this.request("launch",{workflow_id:id(wid),plan}))}
 }
