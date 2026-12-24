@@ -3,7 +3,7 @@ import {CartesianGrid,Line,LineChart,ResponsiveContainer,Tooltip,XAxis,YAxis} fr
 import type {DirectClient} from "./direct";
 
 const providers=[{id:"textgenhub.chatgpt",label:"TextGenHub ChatGPT",color:"#36bb9a"},{id:"deepseek",label:"DeepSeek",color:"#829bff"}] as const;
-type Day={day:string;started_ms?:number|null;execution_id:string;workflow_id:string|null;providers:{provider:string;status:string;latency_ms:number|null;failure_class?:string|null;input_tokens?:number|null;output_tokens?:number|null;token_source?:"estimated"|null;estimated_cost_usd?:number|null;actual_cost_usd?:number|null;retry_count?:number|null}[]};
+type Day={source?:"github_actions";day:string;started_ms?:number|null;execution_id:string;workflow_id:string|null;providers:{provider:string;status:string;latency_ms:number|null;failure_class?:string|null;input_tokens?:number|null;output_tokens?:number|null;token_source?:"estimated"|null;estimated_cost_usd?:number|null;actual_cost_usd?:number|null;retry_count?:number|null}[]};
 const outcomeClass:Record<string,string>={passed:"success",failed:"failed",blocked:"attention",unsupported:"attention",executor_error:"failed",indeterminate:"inconclusive",unobserved:"no_data"};
 const outcomeLabel:Record<string,string>={passed:"Passed",failed:"Failed",blocked:"Blocked",unsupported:"Unsupported",executor_error:"Executor error",indeterminate:"Inconclusive",unobserved:"No data"};
 const timestamp=(d:Day)=>d.started_ms!=null?new Date(d.started_ms).toISOString().replace("T"," ").replace(/\.\d{3}Z$/," UTC"):d.day+" · time unavailable";
@@ -23,11 +23,41 @@ function parseDays(raw:unknown):Day[]{
  }
  return o.days;
 }
+async function cloudDays():Promise<Day[]>{
+ const base="https://api.github.com/repos/leweex95/psyche/contents/";
+ const ref="?ref=provider-reliability-results";
+ const listing=await fetch(base+"cloud-provider-evidence"+ref);
+ if(listing.status===404)return [];
+ if(!listing.ok)throw Error("Cloud evidence unavailable");
+ const files:unknown=await listing.json();
+ if(!Array.isArray(files))throw Error("Invalid cloud evidence");
+ const names=files.map((f:{name?:unknown})=>f.name).filter((n):n is string=>typeof n==="string"&&/^\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().reverse().slice(0,7);
+ const days=await Promise.all(names.map(async name=>{
+  const response=await fetch(base+"cloud-provider-evidence/"+name+ref);
+  if(!response.ok)throw Error("Cloud evidence unavailable");
+  const file=await response.json() as {content?:string};
+  if(typeof file.content!=="string")throw Error("Invalid cloud evidence");
+  const raw=JSON.parse(atob(file.content.replace(/\s/g,""))) as {source?:string;status?:string;day?:string;execution_id?:string;providers?:Day["providers"]};
+  if(raw.status==="claimed")return null;
+  if(raw.source!=="github_actions"||raw.day!==name.slice(0,10))throw Error("Invalid cloud evidence");
+  return parseDays({schema_version:1,days:[{...raw,workflow_id:null}]})[0];
+ }));
+ return days.filter((d):d is Day=>d!==null);
+}
 export function ProviderReliabilityChart({client,workflowId,endpoint}:{client:DirectClient;workflowId:string|null;endpoint:string}){
  const [days,setDays]=useState<Day[]|null>(null),[error,setError]=useState(false);
  const [visible,setVisible]=useState<Set<string>>(new Set(providers.map(p=>p.id)));
- useEffect(()=>{let stopped=false;let timer:ReturnType<typeof setTimeout>;
-  async function load(){try{const next=parseDays(await client.request("provider-daily"));if(!stopped){setDays(next);setError(false)}}catch{if(!stopped){setDays(null);setError(true)}}finally{if(!stopped)timer=setTimeout(load,15000)}}
+ useEffect(()=>{
+  let stopped=false;let timer:ReturnType<typeof setTimeout>;let cloud:Day[]=[];let lastCloud=0;
+  async function load(){
+   const local=await client.request("provider-daily").then(parseDays).catch(()=>null);
+   if(Date.now()-lastCloud>1800000){try{cloud=await cloudDays();lastCloud=Date.now()}catch{lastCloud=Date.now()}}
+   if(stopped)return;
+   const merged=new Map<string,Day>();for(const day of local??[])merged.set(day.day,day);
+   for(const day of cloud)merged.set(day.day,day);
+   setDays([...merged.values()].sort((a,b)=>b.day.localeCompare(a.day)).slice(0,90));
+   setError(local===null&&cloud.length===0);timer=setTimeout(load,15000);
+  }
   void load();return()=>{stopped=true;clearTimeout(timer)};
  },[client]);
  const points:Record<string,string|number|null>[]=[...(days??[])].reverse().map(d=>({day:d.day,...Object.fromEntries(d.providers.map(p=>[p.provider,p.latency_ms]))}));
@@ -44,7 +74,7 @@ export function ProviderReliabilityChart({client,workflowId,endpoint}:{client:Di
     <td>{r.retry_count??"—"}</td>
     <td>{r.actual_cost_usd!=null?"$"+r.actual_cost_usd.toFixed(6):r.estimated_cost_usd!=null?"$"+r.estimated_cost_usd.toFixed(6)+" est.":"—"}</td>
     <td>{r.failure_class?.replaceAll("_"," ")??"—"}</td>
-    {index===0&&<td rowSpan={providers.length}>{workflowId&&d.workflow_id===workflowId?<a href={endpoint+"/workflow/"+encodeURIComponent(workflowId)+"/executions/"+encodeURIComponent(d.execution_id)} target="_blank" rel="noreferrer">#{d.execution_id} ↗</a>:"Unavailable"}</td>}
+    {index===0&&<td rowSpan={providers.length}>{d.source==="github_actions"?<a href={"https://github.com/leweex95/psyche/actions/runs/"+encodeURIComponent(d.execution_id)} target="_blank" rel="noreferrer">Actions #{d.execution_id} ↗</a>:workflowId&&d.workflow_id===workflowId?<a href={endpoint+"/workflow/"+encodeURIComponent(workflowId)+"/executions/"+encodeURIComponent(d.execution_id)} target="_blank" rel="noreferrer">#{d.execution_id} ↗</a>:"Unavailable"}</td>}
    </tr>})}</tbody>)}</table></div>}
  </section>;
 }
