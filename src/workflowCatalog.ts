@@ -8,6 +8,7 @@ const catalog:Record<WorkflowKind,Entry>={
  "safety-live":{name:"Safety evaluation",purpose:"Checks responses to safety concerns, e.g. self-harm, distress and requests for diagnosis.",category:"Safety"},
  retrieval:{name:"Local memory retrieval",purpose:"Checks whether local search retrieves the expected memories.",category:"Retrieval"},
  provider:{name:"Provider benchmark",purpose:"Measures provider response success and latency across benchmark probes.",category:"Providers"},
+ "memory-experiment":{name:"Synthetic memory experiments",purpose:"Read-only accounting for existing synthetic memory experiments.",category:"Memory"},
  "provider-daily":{name:"Provider daily health check",purpose:"Checks one short response from TextGenHub and DeepSeek each day and records latency.",category:"Providers"},
  "health-daily":{name:"Daily workflow health",purpose:"Reviews existing workflow execution evidence without calling a model.",category:"Other"},
  "eval-conversation":{name:"Conversation quality",purpose:"Checks conversation responses, methodology and safety across scenarios.",category:"Conversation"},
@@ -36,4 +37,4 @@ export const categoryDescriptions:Record<Category,string>={
  Providers:"Provider monitoring checks whether external model services respond successfully and how long they take.",
  Other:"Workflows without a recognized Psyche component are listed here."
 };
-export function usesLlm(kind:WorkflowKind|null){return kind==="provider"||kind==="provider-daily"||kind==="safety-live"||!!kind?.startsWith("eval-")}
+export function usesLlm(kind:WorkflowKind|null){return kind==="memory-experiment"||kind==="provider"||kind==="provider-daily"||kind==="safety-live"||!!kind?.startsWith("eval-")}
