@@ -54,6 +54,7 @@ function BrowserClaimReview({snapshot,enabled,onRecover}:{snapshot:Snapshot|null
  if(!id)return null;
  return <section className="panel direct-settings"><h2>Browser claim review</h2>
   <p>Retained claim <code>{id}</code> blocks browser evaluations. Check the original n8n execution and independently verify the dedicated browser is idle before recovery.</p>
+  <a className="secondary" href={n8nEditorOrigin(snapshot!.endpoint)+"/executions"} target="_blank" rel="noreferrer">Open n8n executions ↗</a>
   <label className="approval"><input type="checkbox" checked={idle} onChange={e=>setIdle(e.target.checked)}/>I verified the browser is idle and old workers have stopped.</label>
   <label className="approval"><input type="checkbox" checked={abandon} onChange={e=>setAbandon(e.target.checked)}/>I accept marking this run inconclusive without replay.</label>
   <button className="secondary" disabled={!enabled||!idle||!abandon} onClick={()=>{setIdle(false);setAbandon(false);onRecover(id)}}>Reconcile retained claim</button>
