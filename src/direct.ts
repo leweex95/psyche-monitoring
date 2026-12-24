@@ -10,7 +10,7 @@ import {monitoringApiOrigin} from "./origin.ts";
 import {DAILY_MODEL_SUITES,isModelKind,parseModelEvaluation,type ModelKind,type ModelEvaluation} from "./modelEvaluation.ts";
 
 export type DataKind="fixture"|"offline_evaluation"|"live";
-export type WorkflowKind="provider"|"provider-daily"|"health-daily"|"safety"|"retrieval"|"safety-live"|ModelKind;
+export type WorkflowKind="memory-experiment"|"provider"|"provider-daily"|"health-daily"|"safety"|"retrieval"|"safety-live"|ModelKind;
 export interface Execution {workflow_fingerprint?:string|null;id:string;workflow_id:string;status:string;trigger:string;started_ms:number|null;stopped_ms:number|null;data_kind:DataKind|null;decision:string|null;output_available:boolean}
 export interface WorkflowVersion {fingerprint:string;first_seen_ms:number;last_seen_ms:number}
 export interface Workflow {fingerprint?:string|null;versions?:WorkflowVersion[];scope_supported?:boolean;id:string;name:string;active:boolean;kind:WorkflowKind|null;managed:boolean;schedule:boolean;latest:Execution|null}
@@ -82,7 +82,7 @@ function parseBrowserLease(v:unknown):BrowserLease|null{
 }
 export function parseSnapshot(v:unknown):Snapshot{
  const o=obj(v);const endpoint=str(o.endpoint);require(/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(endpoint),"Invalid loopback endpoint");
- const workflows=arr(o.workflows,500).map(v=>{const w=obj(v);const kind=optional(w.kind);require(kind===null||kind==="provider"||kind==="provider-daily"||kind==="health-daily"||kind==="safety"||kind==="retrieval"||kind==="safety-live"||isModelKind(kind),"Invalid workflow type");
+ const workflows=arr(o.workflows,500).map(v=>{const w=obj(v);const kind=optional(w.kind);require(kind===null||kind==="memory-experiment"||kind==="provider"||kind==="provider-daily"||kind==="health-daily"||kind==="safety"||kind==="retrieval"||kind==="safety-live"||isModelKind(kind),"Invalid workflow type");
  const latest=w.latest===null?null:execution(w.latest);
  const versions=w.versions===undefined?[]:arr(w.versions,10000).map(v=>{
   const r=obj(v),digest=fingerprint(r.fingerprint),first=time(r.first_seen_ms),last=time(r.last_seen_ms);
