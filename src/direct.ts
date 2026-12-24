@@ -1,4 +1,4 @@
-import type {ModelSelection} from "./modelSelection";
+import type {LlmSelection,DeepSeekModel} from "./modelSelection";
 import {parseLiveSafety,type LiveSafetyReport} from "./liveSafety.ts";
 import {parseReport,type Report} from "./report.ts";
 import {parseSafety,type SafetyReport} from "./safety.ts";
@@ -18,7 +18,7 @@ export interface AlertEvidence {kind:string;message:string;evidence_id:string|nu
 export interface Alert extends Execution {alert:AlertEvidence}
 export interface Launch {workflow_id:string;mode:string;created_ms:number;status:string;execution_id:string|null}
 export interface BrowserLease {state:"unclaimed"|"claimed"|"unavailable";run_id:string|null}
-export interface Snapshot {browser_session_lock:"present"|"none_observed"|"unavailable"|null;browser_lease:BrowserLease|null;connected:boolean;endpoint:string;last_sync_ms:number|null;error:string|null;limited:boolean;live_enabled:boolean;workflows:Workflow[];alerts:Alert[];launches:Launch[]}
+export interface Snapshot {browser_session_lock:"present"|"none_observed"|"unavailable"|null;browser_lease:BrowserLease|null;connected:boolean;endpoint:string;last_sync_ms:number|null;error:string|null;limited:boolean;live_enabled:boolean;deepseek_evaluation?:{ready:boolean;reason:string|null};workflows:Workflow[];alerts:Alert[];launches:Launch[]}
 // Recheck current discovery and connection before dispatching from an open dialog.
 export function workflowLaunchAvailable(snapshot:Snapshot|null,workflow:Workflow,connected:boolean,busy:boolean):boolean{
  if(!connected||busy||!snapshot?.connected)return false;
@@ -33,7 +33,7 @@ export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[]
 export interface Inspection extends Omit<Execution,"data_kind"|"decision"|"output_available">{detail:Detail|null;alert:AlertEvidence|null}
 export type LivePlan={mode:"live";authorized:true;profiles:string[];openai_model:string;repetitions:number;max_output_tokens:number};
 export type VerificationScope="reduced"|"full";
-export type LaunchPlan={mode:"deepseek-pilot"|"deepseek-full";authorized:true}|{mode:"provider-daily";authorized:true;scope?:VerificationScope}|{mode:"safety"|"retrieval";scope?:VerificationScope}|LivePlan|{mode:ModelKind|"safety-live";authorized:true;scope?:VerificationScope;model_selection?:ModelSelection};
+export type LaunchPlan={mode:"deepseek-pilot"|"deepseek-full";authorized:true;model?:DeepSeekModel}|{mode:"provider-daily";authorized:true;scope?:VerificationScope}|{mode:"safety"|"retrieval";scope?:VerificationScope}|LivePlan|{mode:ModelKind|"safety-live";authorized:true;scope?:VerificationScope;model_selection?:LlmSelection};
 const idPattern=/^[A-Za-z0-9_-]{1,96}$/;
 const statusSet=new Set(["new","running","waiting","success","error","canceled","crashed","unknown"]);
 const triggerSet=new Set(["cli","error","integrated","internal","manual","retry","trigger","webhook","evaluation","chat","unknown"]);
@@ -92,7 +92,9 @@ export function parseSnapshot(v:unknown):Snapshot{
  require(new Set(workflows.map(w=>w.id)).size===workflows.length,"Duplicate workflow");
  const launches=arr(o.launches,50).map(v=>{const l=obj(v);return {workflow_id:id(l.workflow_id),mode:str(l.mode),created_ms:time(l.created_ms)!,status:str(l.status),execution_id:l.execution_id===null?null:eid(l.execution_id)}});
  const lock=o.browser_session_lock??null;require(lock===null||lock==="present"||lock==="none_observed"||lock==="unavailable","Invalid browser session lock");
- return {browser_session_lock:lock as Snapshot["browser_session_lock"],browser_lease:parseBrowserLease(o.browser_lease),connected:bool(o.connected),endpoint,last_sync_ms:time(o.last_sync_ms),error:optional(o.error),limited:bool(o.limited),live_enabled:bool(o.live_enabled),workflows,launches:launches.filter(l=>l.mode!=="fixture"),
+ const ds=o.deepseek_evaluation===undefined?undefined:obj(o.deepseek_evaluation);
+ const deepseek_evaluation=ds?{ready:bool(ds.ready),reason:optional(ds.reason)}:undefined;
+ return {deepseek_evaluation,browser_session_lock:lock as Snapshot["browser_session_lock"],browser_lease:parseBrowserLease(o.browser_lease),connected:bool(o.connected),endpoint,last_sync_ms:time(o.last_sync_ms),error:optional(o.error),limited:bool(o.limited),live_enabled:bool(o.live_enabled),workflows,launches:launches.filter(l=>l.mode!=="fixture"),
  alerts:arr(o.alerts,100).map(v=>{const a=obj(v);return {...execution(a),alert:alert(a.alert)}}).filter(a=>a.data_kind!=="fixture")};
 }
 export function parseInspection(v:unknown,expected:string):Inspection{
@@ -133,18 +135,25 @@ export function parseEvaluationCatalog(v:unknown):EvaluationSuite[]{
  const suites=arr(o.suites,100).map(v=>{const s=obj(v);return {id:id(s.id),operation:str(s.operation),evaluator_version:str(s.evaluator_version),engine_live_supported:bool(s.engine_live_supported),monitor_dispatch_supported:bool(s.monitor_dispatch_supported)}});
  require(new Set(suites.map(s=>s.id)).size===suites.length,"Duplicate evaluation suite");return suites;
 }
+async function monitorFetch(url:string, options:RequestInit){
+ try{return await fetch(url,options)}
+ catch(e){
+  if(e instanceof DOMException&&e.name==="TimeoutError")throw Error("The local monitor request timed out. Check the service and retry.");
+  throw Error("The browser could not reach the local monitor. Check the service and local network access, then retry.");
+ }
+}
 export class DirectClient{
  token="";
  private endpoint=monitoringApiOrigin(window.location.origin)??"";
  private pageRequest(){const path=window.location.pathname.startsWith("/psyche-monitoring/dev/")?"/psyche-monitoring/dev/":"/psyche-monitoring/";return this.endpoint?{referrer:"https://leweex95.github.io"+path,referrerPolicy:"unsafe-url" as ReferrerPolicy}:{referrerPolicy:"no-referrer" as ReferrerPolicy}}
  async session(){
-  const response=await fetch(this.endpoint+"/api/session",{...this.pageRequest(),cache:"no-store",credentials:this.endpoint?"omit":"same-origin",mode:this.endpoint?"cors":"same-origin",redirect:"error",signal:AbortSignal.timeout(8000)});
+  const response=await monitorFetch(this.endpoint+"/api/session",{...this.pageRequest(),cache:"no-store",credentials:this.endpoint?"omit":"same-origin",mode:this.endpoint?"cors":"same-origin",redirect:"error",signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw Error("Local monitoring server unavailable");
   this.token=str(obj(await response.json()).token,256);
  }
  async request(path:string,body?:unknown){
   if(!this.token)await this.session();
-  const response=await fetch(this.endpoint+"/api/direct/"+path,{...this.pageRequest(),method:body===undefined?"GET":"POST",headers:{Authorization:"Bearer "+this.token,Accept:"application/json",...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:"no-store",credentials:this.endpoint?"omit":"same-origin",mode:this.endpoint?"cors":"same-origin",redirect:"error",signal:AbortSignal.timeout(body===undefined?15000:60000)});
+  const response=await monitorFetch(this.endpoint+"/api/direct/"+path,{...this.pageRequest(),method:body===undefined?"GET":"POST",headers:{Authorization:"Bearer "+this.token,Accept:"application/json",...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:"no-store",credentials:this.endpoint?"omit":"same-origin",mode:this.endpoint?"cors":"same-origin",redirect:"error",signal:AbortSignal.timeout(body===undefined?15000:60000)});
   if(response.status===403)this.token="";
   if(!response.ok){let msg="Local monitoring request failed ("+response.status+")";try{const error=obj(await response.json()).error;if(typeof error==="string"&&error.length<300)msg=error}catch{}throw Error(msg)}
   return response.json() as Promise<unknown>;

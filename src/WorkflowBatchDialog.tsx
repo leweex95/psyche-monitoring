@@ -1,35 +1,44 @@
-import {DEFAULT_CHATGPT_SELECTION} from "./modelSelection";
+import {CloseButton} from "./CloseButton";
+import {VerificationScopeSelect} from "./VerificationScopeSelect";
+import {useEscapeClose} from "./useEscapeClose";
 import {useEffect,useRef,useState} from "react";
 import {type DirectClient,type LaunchPlan,type Snapshot,type Workflow,type VerificationScope,workflowLaunchAvailable} from "./direct";
-import {VerificationScopeSelect} from "./VerificationScopeSelect";
 import {usesLlm,workflowLabel} from "./workflowCatalog";
 import type {ModelKind} from "./modelEvaluation";
+import {WorkflowRunSettings,defaultEvaluationSettings,evaluationPlan,validEvaluationSettings,type EvaluationSettings,type DeepSeekStatus} from "./WorkflowRunSettings";
+import {ProviderConfiguration} from "./ProviderConfiguration";
+import {validDeepSeekModel} from "./modelSelection";
 
 export const isBrowserWorkflow=(w:Workflow)=>w.kind==="safety-live"||w.kind==="provider-daily"||!!w.kind?.startsWith("eval-");
 export const browserAdmissionBlocked=(s:Snapshot|null)=>!!s&&(!!s.browser_lease&&s.browser_lease.state!=="unclaimed"||s.browser_session_lock==="present"||s.browser_session_lock==="unavailable");
-export function standardPlan(w:Workflow,scope:VerificationScope="reduced"):LaunchPlan|null{
+export function standardPlan(w:Workflow,scope:VerificationScope="reduced",settings=defaultEvaluationSettings()):LaunchPlan|null{
  if(w.kind==="safety"||w.kind==="retrieval")return {mode:w.kind,scope};
- if(w.kind==="safety-live"||w.kind?.startsWith("eval-"))return {mode:w.kind as ModelKind|"safety-live",authorized:true,scope,model_selection:DEFAULT_CHATGPT_SELECTION};
+ if(w.kind==="provider-daily")return {mode:"provider-daily",authorized:true,scope};
+ if(w.kind==="safety-live"||w.kind?.startsWith("eval-"))return evaluationPlan(w.kind as ModelKind|"safety-live",{...settings,scope});
  return null;
 }
 const pause=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
-export function WorkflowBatchDialog({client,workflows,onClose,onFinished}:{client:DirectClient;workflows:Workflow[];onClose:()=>void;onFinished:()=>void}){
- const [approved,setApproved]=useState(false),[running,setRunning]=useState(false),[done,setDone]=useState(false);
- const [scope,setScope]=useState<VerificationScope>("reduced");
+export function WorkflowBatchDialog({client,workflows,deepseekStatus,onClose,onFinished,liveEnabled}:{client:DirectClient;workflows:Workflow[];deepseekStatus?:DeepSeekStatus;onClose:()=>void;onFinished:()=>void;liveEnabled:boolean}){
+ const [running,setRunning]=useState(false),[done,setDone]=useState(false);
+ const [settings,setSettings]=useState<Record<string,EvaluationSettings>>(()=>Object.fromEntries(workflows.map(w=>[w.id,defaultEvaluationSettings()])));
+ const [providerApproval,setProviderApproval]=useState<Record<string,boolean>>({});
  const [messages,setMessages]=useState<string[]>([]),[progress,setProgress]=useState("");
  const stop=useRef(false),mounted=useRef(true);
+ useEscapeClose(()=>{stop.current=true;if(running)onFinished();onClose()});
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;stop.current=true}},[]);
- const llm=workflows.some(w=>usesLlm(w.kind));
+ const valid=workflows.every(w=>w.kind==="provider"||w.kind==="provider-daily"?liveEnabled&&providerApproval[w.id]===true:!usesLlm(w.kind)||validEvaluationSettings(settings[w.id])&&(settings[w.id].provider!=="deepseek"||deepseekStatus?.ready===true));
  const log=(s:string)=>{if(mounted.current)setMessages(m=>[...m,s])};
  async function run(){
-  if(running||done||!approved)return;
+  if(running||done||!valid)return;
   stop.current=false;setRunning(true);
   try{
    for(const w of workflows){
     if(stop.current){log("Stopped before the next dispatch.");break}
-    const label=workflowLabel(w).name,plan=standardPlan(w,scope);
+    const config=settings[w.id],scope=config.scope;
+    const label=workflowLabel(w).name,plan:LaunchPlan|null=w.kind==="provider"&&validDeepSeekModel(config.deepseekModel)?{mode:scope==="reduced"?"deepseek-pilot":"deepseek-full",authorized:true,model:config.deepseekModel}:standardPlan(w,scope,config);
     const before=await client.state();
-    if(!plan||w.scope_supported!==true||!workflowLaunchAvailable(before,w,true,false)||isBrowserWorkflow(w)&&browserAdmissionBlocked(before))throw Error(label+" requires an available, upgraded verification workflow.");
+    if(!mounted.current||stop.current)break;
+    if(!plan||w.kind!=="provider"&&w.scope_supported!==true||!workflowLaunchAvailable(before,w,true,false)||isBrowserWorkflow(w)&&(w.kind!=="provider-daily"&&config.provider==="deepseek"?!before.deepseek_evaluation?.ready:browserAdmissionBlocked(before)))throw Error(label+" requires an available, upgraded verification workflow.");
     if(before.workflows.some(x=>x.managed&&x.latest&&["new","running","waiting"].includes(x.latest.status)))throw Error("Another workflow is active.");
     const prior=new Set(before.launches.filter(l=>l.workflow_id===w.id).map(l=>l.created_ms));
     setProgress("Submitting "+label);
@@ -61,14 +70,14 @@ export function WorkflowBatchDialog({client,workflows,onClose,onFinished}:{clien
   finally{if(mounted.current){setRunning(false);setDone(true);setProgress("");onFinished()}}
  }
  return <div className="dialog-overlay"><section className="direct-dialog" role="dialog" aria-modal="true" aria-label="Run selected workflows">
-  <div className="trace-title"><div><span className="eyebrow">Batch execution</span><h2>Run {workflows.length} workflows</h2></div>{!running&&<button className="secondary" onClick={onClose}>Close</button>}</div>
-  <div className="dialog-content"><p>Workflows run one at a time. Browser evaluations use the default ChatGPT model and effort. The batch stops if a run fails or its completion cannot be confirmed.</p>
-   <VerificationScopeSelect scope={scope} disabled={running||done} onChange={s=>{setScope(s);setApproved(false)}}/>
-   <ul className="batch-list">{workflows.map(w=><li key={w.id}>{workflowLabel(w).name}{usesLlm(w.kind)&&<small>TextGenHub ChatGPT</small>}</li>)}</ul>
-   {llm&&!done&&<label className="approval"><input type="checkbox" checked={approved} disabled={running} onChange={e=>setApproved(e.target.checked)}/>Authorize the TextGenHub evaluations in this batch.</label>}
-   {!llm&&!done&&<label className="approval"><input type="checkbox" checked={approved} disabled={running} onChange={e=>setApproved(e.target.checked)}/>Confirm these workflow runs.</label>}
+  <div className="trace-title"><div><span className="eyebrow">Batch execution</span><h2>Run {workflows.length} workflows</h2></div>{!running&&<CloseButton onClick={onClose}/>}</div>
+  <div className="dialog-content"><p>Workflows run one at a time. The batch stops if a run fails or its completion cannot be confirmed.</p>
+   <ul className="batch-list">{workflows.map(w=><li key={w.id}><details><summary>{workflowLabel(w).name}<small>{w.kind==="provider"||w.kind==="provider-daily"?"Provider checks · ":usesLlm(w.kind)?(settings[w.id].provider==="deepseek"?"DeepSeek API":"TextGenHub ChatGPT")+" · ":""}{settings[w.id].scope} scope</small></summary>
+    {w.kind==="provider"||w.kind==="provider-daily"?<><VerificationScopeSelect scope={settings[w.id].scope} disabled={running||done} onChange={scope=>{setProviderApproval(old=>({...old,[w.id]:false}));setSettings(old=>({...old,[w.id]:{...old[w.id],scope}}))}}/>
+     {w.kind==="provider"?<ProviderConfiguration key={settings[w.id].scope} scope={settings[w.id].scope} enabled={liveEnabled&&!running&&!done} onChange={(model,approved)=>{setProviderApproval(old=>({...old,[w.id]:approved}));if(model)setSettings(old=>({...old,[w.id]:{...old[w.id],deepseekModel:model}}))}}/>:<label className="approval"><input type="checkbox" disabled={!liveEnabled||running||done} checked={!!providerApproval[w.id]} onChange={e=>setProviderApproval(old=>({...old,[w.id]:e.target.checked}))}/>Authorize daily provider checks.</label>}</>:usesLlm(w.kind)?<WorkflowRunSettings value={settings[w.id]} deepseekStatus={deepseekStatus} disabled={running||done} onChange={s=>setSettings(old=>({...old,[w.id]:s}))}/>:<VerificationScopeSelect scope={settings[w.id].scope} disabled={running||done} onChange={scope=>setSettings(old=>({...old,[w.id]:{...old[w.id],scope}}))}/>}
+   </details></li>)}</ul>
    <div role="status">{progress}{messages.map((m,i)=><p key={i} className="muted small">{m}</p>)}</div>
   </div>
-  <div className="dialog-actions">{running?<button className="secondary" onClick={()=>{stop.current=true;setProgress("Stopping after the current run…")}}>Stop after current run</button>:done?<button className="primary" onClick={onClose}>Done</button>:<button className="primary" disabled={!approved} onClick={()=>void run()}>Start batch</button>}</div>
+  <div className="dialog-actions">{running?<button className="secondary" onClick={()=>{stop.current=true;setProgress("Stopping after the current run…")}}>Stop after current run</button>:done?<button className="primary" onClick={onClose}>Done</button>:<button className="primary" disabled={!valid} onClick={()=>void run()}>Start batch</button>}</div>
  </section></div>;
 }

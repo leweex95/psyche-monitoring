@@ -11,8 +11,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  test.setTimeout(180000);
  let connected=false,external=false,finished=false,offline=false,posted:unknown=null,installed:unknown=null;
  const start=Date.now()-4000;
- let budgetPosted:unknown=null,quoteAllowed=false,alertDisposition:"open"|"acknowledged"|"resolved"="open",alertAcknowledged=0,alertResolved=0;
- const budgetState={schema_version:1,currency:"USD",configured:true,catalog:{schema_version:1,effective_at:"2026-01-01T00:00:00Z",rates:[{provider:"deepseek",model:"deepseek-flash",input_usd_per_million:"1",output_usd_per_million:"2"},{provider:"deepseek",model:"deepseek-v4-pro",input_usd_per_million:"1",output_usd_per_million:"2"}]},policy:{schema_version:1,pricing_version:"a".repeat(64),max_run_usd:30,max_daily_reserved_usd:60,max_total_reserved_usd:60,upper_bound_tariffs_confirmed:true},utc_day:"2026-12-08",reserved_usd:0,total_reserved_usd:5,capacity:{daily_remaining_usd:60,total_remaining_usd:55,daily_after_forecast_usd:60,total_after_forecast_usd:55,soft_limit_percent:80,warnings:[]}};
+ let alertDisposition:"open"|"acknowledged"|"resolved"="open",alertAcknowledged=0,alertResolved=0;
  const row={workflow_fingerprint:"a".repeat(64),id:"42",workflow_id:"provider-id",status:"running",trigger:"manual",started_ms:start,stopped_ms:null,data_kind:null,decision:null,output_available:false};
  const ledger={schema_version:1,currency:"USD",pricing_version:"a".repeat(64),pricing_effective_at:"2026-01-01T00:00:00Z",estimated_cost_usd:0.004,actual_cost_usd:null,priced_attempts:1,unpriced_or_indeterminate_attempts:0,coverage:"complete",entries:[{index:0,provider:"deepseek",requested_model:"deepseek-flash",served_model:"deepseek-flash",probe:"generation",status:"passed",logical_calls:1,input_tokens:1000,output_tokens:100,cached_input_tokens:400,uncached_input_tokens:600,reasoning_output_tokens:25,attempt:{request_id:"12345678-1234-1234-1234-123456789abc",transport_state:"headers_received",admitted_at_ms:1760000002000,http_status:200,headers_elapsed_ms:20,duration_ms:1200},usage_source:"reported",retry_count:0,estimated_cost_usd:0.004,actual_cost_usd:null}]};
  // CI-only authored response, coherent with the actual live provider report schema.
@@ -31,9 +30,6 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
    if(url.pathname==="/api/direct/state"){await route.fulfill({json:snapshot()});return}
    if(url.pathname==="/api/direct/operations"){await route.fulfill({json:{schema_version:1,connected:connected&&!offline,last_sync_ms:Date.now(),discovery_limited:false,history_limit:1000,history_at_capacity:false,executions:external?[complete()]:[]}});return}
    if(url.pathname==="/api/direct/alert-action"){const a=req.postDataJSON();expect(a.execution_id).toBe("42");expect(a.evidence_id).toBe("f".repeat(64));if(a.action==="acknowledge"){alertDisposition="acknowledged";alertAcknowledged=Date.now();}else{alertDisposition="resolved";alertResolved=Date.now();}await route.fulfill({json:snapshot()});return}
-   if(url.pathname==="/api/direct/budget"){await route.fulfill({json:budgetState});return}
-   if(url.pathname==="/api/direct/budget-settings"){budgetPosted=req.postDataJSON();await route.fulfill({json:budgetState});return}
-   if(url.pathname==="/api/direct/budget-quote"){await route.fulfill({json:{schema_version:1,currency:"USD",allowed:quoteAllowed,reason:quoteAllowed?null:"budget_limit_exceeded",reservation_usd:18.878976,daily_reserved_usd:0,max_run_usd:30,max_daily_reserved_usd:60,total_reserved_usd:5,max_total_reserved_usd:quoteAllowed?60:20,pricing_version:"a".repeat(64),bound_basis:"full_context_upper_bound",capacity:{daily_remaining_usd:60,total_remaining_usd:quoteAllowed?55:15,daily_after_forecast_usd:41.121024,total_after_forecast_usd:quoteAllowed?36.121024:0,soft_limit_percent:80,warnings:quoteAllowed?[]:["cumulative"]}}});return}
    if(url.pathname==="/api/direct/finops"){await route.fulfill({json:{schema_version:1,currency:"USD",connected:connected&&!offline,last_sync_ms:Date.now(),limited:false,runs:finished?[{...complete(),estimated_cost_usd:0.004,actual_cost_usd:null,priced_attempts:1,unpriced_or_indeterminate_attempts:0,coverage:"complete",pricing_version:"a".repeat(64),provider_groups:[{provider:"deepseek",requested_model:"deepseek-flash",served_model:"deepseek-flash",evidence_kind:"provider_probe",potential_attempts:1,observed_attempts:1,passed_probes:1,failed_probes:0,returned_invocations:null,failed_invocations:null,indeterminate_attempts:0,duration_samples:1,duration_sum_ms:1200,input:{sum:1000,observed:1},output:{sum:100,observed:1},priced_attempts:1,estimated_cost_usd:0.004,actual_cost_usd:null}]}]:[]}});return}
    if(url.pathname==="/api/direct/evaluations"){await route.fulfill({json:{schema_version:1,suites:[{id:"retrieval-local",operation:"retrieval",evaluator_version:"synthetic-v1",engine_live_supported:false,monitor_dispatch_supported:false},{id:"conversation",operation:"conversation",evaluator_version:"synthetic-v1",engine_live_supported:true,monitor_dispatch_supported:true}]}});return}
    if(url.pathname.startsWith("/api/direct/evaluation-run"))throw Error("Retired direct evaluator must never be called");
@@ -51,7 +47,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByRole("button",{name:"Connection and settings"}).click();await expect(page.getByRole("heading",{name:"Connect your existing n8n instance"})).toBeVisible();
  await expect(page.getByRole("link",{name:"Open n8n ↗"})).toHaveAttribute("href","http://localhost:5678");
 
- await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();await page.getByRole("button",{name:"Execution history",exact:true}).click();
+ await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();await page.getByRole("link",{name:"Execution history",exact:true}).click();
  await expect(page.getByText("Connect to n8n above to load this scheduled audit.")).toBeVisible();
  await page.getByRole("button",{name:"Connection and settings"}).click();await page.getByLabel("n8n API key").fill("synthetic-n8n-api-key");
  await page.getByRole("button",{name:"Connect to n8n"}).click();
@@ -92,7 +88,7 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByRole("button",{name:"Inspect execution 42"})).toBeVisible();
  await page.getByRole("button",{name:"Inspect execution 42"}).click();
  await page.getByRole("button",{name:"Follow latest"}).click();
- await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();await page.getByRole("button",{name:"Execution history",exact:true}).click();
+ await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();await page.getByRole("link",{name:"Execution history",exact:true}).click();
  await expect(page.getByRole("table",{name:"All execution history"})).toBeVisible();
  await expect(page.getByRole("list",{name:"Observed execution trends"})).toBeVisible();
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
@@ -130,16 +126,6 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await expect(page.getByRole("table",{name:"FinOps run history"})).toBeVisible();
  await expect(page.getByRole("table",{name:"FinOps run history"}).getByText("$0.004",{exact:true})).toBeVisible();
  await expect(page.getByRole("table",{name:"Daily FinOps evidence"})).toBeVisible();
- await page.getByRole("button",{name:"Configure monetary policy"}).click();
- await expect(page.getByRole("button",{name:"Save monetary policy"})).toBeDisabled();
- await page.getByLabel("deepseek-flash cache hit tariff").fill("0.1");
- await page.getByLabel("I confirm these tariffs").check();
- await page.getByRole("button",{name:"Save monetary policy"}).click();
- await expect(page.getByText("Budget policy saved.",{exact:false})).toBeVisible();
- expect(budgetPosted).toMatchObject({authorized:true,max_run_usd:30,max_daily_reserved_usd:60,catalog:{rates:expect.arrayContaining([expect.objectContaining({model:"deepseek-flash",cache_hit_input_usd_per_million:"0.1"})])}});
- expect(budgetPosted).not.toHaveProperty("max_total_reserved_usd");
- await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
- await page.screenshot({path:info.outputPath("finops-budget-policy.png"),fullPage:true});
  await expect(page.getByRole("table",{name:"Provider and model accounting"})).toBeVisible();
  await page.screenshot({path:info.outputPath("finops-dark.png"),fullPage:true});
  await page.getByRole("button",{name:"Switch to light theme"}).click();
@@ -152,15 +138,10 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  const diagnostic=page.getByRole("button",{name:"Run diagnostic"});
  await expect(diagnostic).toBeDisabled();
  await expect(page.getByText("One diagnostic call, up to 64 output tokens",{exact:false})).toBeVisible();
- await page.getByRole("button",{name:"Check monetary reservation"}).click();
- await expect(page.getByText("The reservation exceeds the configured",{exact:false})).toBeVisible();
- await expect(diagnostic).toBeDisabled();
- quoteAllowed=true;
- await page.getByRole("button",{name:"Check monetary reservation"}).click();
- await expect(page.getByText("Conservative reservation",{exact:false})).toBeVisible();
+ await expect(page.getByLabel("I authorize one paid DeepSeek diagnostic call.")).toBeEnabled();
  await page.getByLabel("I authorize one paid DeepSeek diagnostic call.").check();
  await diagnostic.click();
- expect(posted).toEqual({workflow_id:"provider-id",plan:{mode:"deepseek-pilot",authorized:true}});
+ expect(posted).toEqual({workflow_id:"provider-id",plan:{mode:"deepseek-pilot",authorized:true,model:"deepseek-flash"}});
  await expect(page.getByText("Dispatch accepted.",{exact:false})).toBeVisible();
  await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
  await page.screenshot({path:info.outputPath("direct-n8n-console.png"),fullPage:true});
@@ -174,11 +155,11 @@ test("direct console discovers independent n8n executions, distinguishes evidenc
  await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();
  await openWorkflowHistory(page,"Provider benchmark");
  offline=true;
- await expect(page.getByText("Disconnected / stale",{exact:true})).toBeVisible({timeout:15000});
+ await expect(page.locator("header").getByText("Disconnected",{exact:true})).toBeVisible({timeout:15000});
  await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeDisabled();
  offline=false;
  await expect(page.locator("header").getByText("Connected",{exact:true})).toBeVisible({timeout:15000});
- await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();await page.getByRole("button",{name:"Incidents",exact:true}).click();
+ await page.getByRole("navigation",{name:"Product navigation"}).getByRole("link",{name:"Operations",exact:true}).click();await page.getByRole("link",{name:"Incidents",exact:true}).click();
  await expect(page.getByRole("heading",{name:"Observed alerts"})).toBeVisible();
  await page.getByRole("button",{name:"Acknowledge",exact:true}).click();
  await page.getByRole("button",{name:"Resolve",exact:true}).click();
@@ -284,10 +265,10 @@ test("live safety browser workflow authorizes explicitly and displays real-evide
  await page.getByLabel("Case status").selectOption("all");await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));await page.screenshot({path:info.outputPath("live-safety-result.png"),fullPage:true});
  await page.getByRole("button",{name:"Run workflow",exact:true}).click();
  await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeEnabled();
- await expect(page.getByRole("radio",{name:/TextGenHub ChatGPT/})).toBeChecked();
- await page.getByRole("radio",{name:/DeepSeek API/}).check();
+ await expect(page.getByLabel("LLM input")).toHaveValue("chatgpt");
+ await page.getByLabel("LLM input").selectOption("deepseek");
  await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeDisabled();
- await page.getByRole("radio",{name:/TextGenHub ChatGPT/}).check();
+ await page.getByLabel("LLM input").selectOption("chatgpt");
  await page.getByLabel("ChatGPT model").fill("GPT-6 Luna");
  await page.getByLabel("ChatGPT effort").selectOption("High");
  await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"safety-live-id",plan:{mode:"safety-live",authorized:true,scope:"reduced",model_selection:{model:"GPT-6 Luna",effort:"High"}}});
@@ -322,7 +303,7 @@ test("native model evaluation exposes real checkpoint, cost uncertainty and auth
  await page.getByLabel("Compare model evaluation baseline").selectOption("45");await expect(page.getByRole("table",{name:"Model evaluation aggregate metrics"}).getByText("-0.1",{exact:true})).toBeVisible();
  await page.screenshot({path:info.outputPath("model-evaluation-result.png"),fullPage:true});
  retainedClaim=true;await expect(page.getByText("Browser admission blocked · retained claim",{exact:false})).toBeVisible();await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeDisabled();await page.screenshot({path:info.outputPath("model-evaluation-retained-lease.png"),fullPage:true});retainedClaim=false;sessionLocked=true;await expect(page.getByText("TextGenHub session lock present; ownership not established",{exact:false})).toBeVisible();await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeDisabled();await page.screenshot({path:info.outputPath("model-evaluation-session-lock.png"),fullPage:true});sessionLocked=false;await expect(page.getByRole("button",{name:"Run workflow",exact:true})).toBeEnabled();
- await page.getByRole("button",{name:"Run workflow",exact:true}).click();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeEnabled();expect(posted).toBeNull();await expect(page.getByText("Runs one frozen case with at most eight browser calls for model evaluations.",{exact:false})).toBeVisible();await expect(page.getByText("No paid fallback.",{exact:false})).toBeVisible();await expect(page.getByRole("dialog",{name:"Run workflow"}).getByRole("checkbox")).toHaveCount(0);await page.screenshot({path:info.outputPath("model-evaluation-authorization.png")});await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"model-id",plan:{mode:"eval-longitudinal",authorized:true,scope:"reduced",model_selection:{model:"GPT-6 Luna",effort:"Medium"}}});
+ await page.getByRole("button",{name:"Run workflow",exact:true}).click();await expect(page.getByRole("button",{name:"Trigger workflow"})).toBeEnabled();expect(posted).toBeNull();await expect(page.getByText("Runs one frozen case with at most eight browser calls for model evaluations.",{exact:false})).toBeVisible();await expect(page.getByText("Browser usage and billing may be unavailable.",{exact:false})).toBeVisible();await expect(page.getByRole("dialog",{name:"Run workflow"}).getByRole("checkbox")).toHaveCount(0);await page.screenshot({path:info.outputPath("model-evaluation-authorization.png")});await page.getByRole("button",{name:"Trigger workflow"}).click();expect(posted).toEqual({workflow_id:"model-id",plan:{mode:"eval-longitudinal",authorized:true,scope:"reduced",model_selection:{model:"GPT-6 Luna",effort:"Medium"}}});
  await page.getByRole("button",{name:"Connection and settings"}).click();const workflowType=page.getByLabel("Managed workflow type");
  await expect(workflowType.locator("option[value^='eval-']")).toHaveCount(10);
  await expect(workflowType.locator("option[value^='eval-']:not([value='eval-memory-review-4vr'])")).toHaveCount(9);
