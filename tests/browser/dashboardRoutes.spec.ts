@@ -24,6 +24,18 @@ for(const environment of ["","dev/"]) {
    await page.goto(base+slug+"/");
    await expect(page.getByRole("heading",{level:1,name})).toBeVisible();
    await expect(page.getByRole("link",{name,exact:true})).toHaveAttribute("aria-current","page");
+   if(name==="Model Evaluation"){
+    const card=page.getByRole("region",{name:"AI Model Benchmark"});
+    await expect(card).toBeVisible();
+    await expect(card.getByText("Synthetic demo",{exact:true})).toBeVisible();
+    await expect(card.getByText("Live model selection: not qualified")).toBeVisible();
+    await expect(card.getByRole("link",{name:"View workflow JSON ↗"})).toHaveAttribute("href","https://github.com/leweex95/psyche/blob/main/portfolio/ai-model-benchmark/ai-model-benchmark.json");
+    await expect(card.getByRole("link",{name:"View demo results & recommendation ↗"})).toHaveAttribute("href","https://leweex95.github.io/psyche-monitoring/dev/#/ai-model-benchmark");
+    await expect(card.getByRole("link",{name:"Recorded demo evidence ↗"})).toHaveAttribute("href","https://github.com/leweex95/psyche/blob/main/portfolio/ai-model-benchmark/evidence.json");
+    await expect(page.getByRole("heading",{name:"Evaluation results",exact:true})).toBeVisible();
+    await expect(page.getByRole("button",{name:"Benchmark resources"})).toHaveCount(0);
+    await expect(page.getByRole("heading",{name:"Verified execution"})).toHaveCount(0);
+   }
    await page.reload();
    await expect(page.getByRole("heading",{level:1,name})).toBeVisible();
   }
