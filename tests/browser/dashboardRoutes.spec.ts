@@ -24,6 +24,15 @@ for(const environment of ["","dev/"]) {
    await page.goto(base+slug+"/");
    await expect(page.getByRole("heading",{level:1,name})).toBeVisible();
    await expect(page.getByRole("link",{name,exact:true})).toHaveAttribute("aria-current","page");
+   if(name==="Operations"){
+    const card=page.getByRole("region",{name:"AI Model Benchmark"});
+    await expect(card).toBeVisible();
+    await expect(card.getByText("Synthetic demo",{exact:true})).toBeVisible();
+    await expect(card.getByRole("link",{name:"Explore AI Model Benchmark"})).toHaveAttribute("href",new URL(base+"ai-model-benchmark/").pathname);
+    await card.getByRole("link",{name:"Explore AI Model Benchmark"}).click();
+    await expect(page.getByRole("heading",{level:1,name:"AI Model Benchmark"})).toBeVisible();
+    await page.goBack();
+   }
    if(name==="Model Evaluation"){
     const card=page.getByRole("region",{name:"AI Model Benchmark"});
     await expect(card).toBeVisible();
