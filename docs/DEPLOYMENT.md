@@ -68,10 +68,13 @@ before retiring it. Its pinned bootstrap commit is bff21143b5f4d607beb2d2b754468
 
 One workflow, .github/workflows/deploy.yml, assembles one Pages artifact with
 production at /psyche-monitoring/ and development at /psyche-monitoring/dev/.
-Both use their existing Vite base paths. Synthetic benchmark assets are excluded
-from production. Development retains verified n8n synthetic evidence and its
-original Actions run link. No private telemetry or credentials belong in either
-artifact.
+Both use their existing Vite base paths. Both builds publish only the allowlisted
+AI Model Benchmark portfolio assets under ai-model-benchmark/. The checked-in
+manifest pins the canonical Psyche commit and hashes of the workflow, guide,
+recommendation and synthetic evidence. The build verifies those hashes. The
+development release gate also executes the workflow in isolated n8n and records
+run.json. Preserve operational telemetry and credentials outside both artifacts.
+Independent pins can still produce different versions in DEV and PROD.
 
 GitHub may report the removed legacy workflow as deleted after the migration
 merge. Preflight accepts that state only after confirming its file is absent

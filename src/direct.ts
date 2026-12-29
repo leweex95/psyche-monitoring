@@ -10,7 +10,7 @@ import {monitoringApiOrigin} from "./origin.ts";
 import {DAILY_MODEL_SUITES,isModelKind,parseModelEvaluation,type ModelKind,type ModelEvaluation} from "./modelEvaluation.ts";
 
 export type DataKind="fixture"|"offline_evaluation"|"live";
-export type WorkflowKind="memory-experiment"|"provider"|"provider-daily"|"health-daily"|"safety"|"retrieval"|"safety-live"|ModelKind;
+export type WorkflowKind="portfolio-benchmark"|"memory-experiment"|"provider"|"provider-daily"|"health-daily"|"safety"|"retrieval"|"safety-live"|ModelKind;
 export interface Execution {workflow_fingerprint?:string|null;id:string;workflow_id:string;status:string;trigger:string;started_ms:number|null;stopped_ms:number|null;data_kind:DataKind|null;decision:string|null;output_available:boolean}
 export interface WorkflowVersion {fingerprint:string;first_seen_ms:number;last_seen_ms:number}
 export interface Workflow {fingerprint?:string|null;versions?:WorkflowVersion[];scope_supported?:boolean;id:string;name:string;active:boolean;kind:WorkflowKind|null;managed:boolean;schedule:boolean;latest:Execution|null}
@@ -29,7 +29,7 @@ export interface OperationsData {schema_version:1;connected:boolean;last_sync_ms
 export interface DailyAcceptance {window_start_ms:number;window_end_ms:number;last_sync_ms:number|null;discovery_complete:boolean;completed_suites:number;expected_suites:number;completed_suite_cases:number;expected_cases:number;decision:"pass"|"not_verified";suites:{suite:string;expected_cases:number;workflow_id:string|null;scheduled_executions:string[];status:string}[]}
 export interface EvaluationSuite {id:string;operation:string;evaluator_version:string;engine_live_supported:boolean;monitor_dispatch_supported:boolean}
 export type Output=Report|SafetyReport|RetrievalReport|LiveSafetyReport|ModelEvaluation;
-export interface Detail {nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[];source:string;observed_ms:number;output_state:string;output:Output|null;evaluation_progress?:RetrievalReport|null;model_evaluation_progress?:ModelEvaluation|null;live_safety_progress?:LiveSafetyReport|null}
+export interface Detail {portfolio_projection?:{scenario:string;recommended_profile:string|null};nodes:TraceNode[];edges:TraceEdge[];probes:TraceProbe[];source:string;observed_ms:number;output_state:string;output:Output|null;evaluation_progress?:RetrievalReport|null;model_evaluation_progress?:ModelEvaluation|null;live_safety_progress?:LiveSafetyReport|null}
 export interface Inspection extends Omit<Execution,"data_kind"|"decision"|"output_available">{detail:Detail|null;alert:AlertEvidence|null}
 export type LivePlan={mode:"live";authorized:true;profiles:string[];openai_model:string;repetitions:number;max_output_tokens:number};
 export type VerificationScope="reduced"|"full";
@@ -80,7 +80,7 @@ function parseBrowserLease(v:unknown):BrowserLease|null{
 }
 export function parseSnapshot(v:unknown):Snapshot{
  const o=obj(v);const endpoint=str(o.endpoint);require(/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(endpoint),"Invalid loopback endpoint");
- const workflows=arr(o.workflows,500).map(v=>{const w=obj(v);const kind=optional(w.kind);require(kind===null||kind==="memory-experiment"||kind==="provider"||kind==="provider-daily"||kind==="health-daily"||kind==="safety"||kind==="retrieval"||kind==="safety-live"||isModelKind(kind),"Invalid workflow type");
+ const workflows=arr(o.workflows,500).map(v=>{const w=obj(v);const kind=optional(w.kind);require(kind===null||kind==="portfolio-benchmark"||kind==="memory-experiment"||kind==="provider"||kind==="provider-daily"||kind==="health-daily"||kind==="safety"||kind==="retrieval"||kind==="safety-live"||isModelKind(kind),"Invalid workflow type");
  const latest=w.latest===null?null:execution(w.latest);
  const versions=w.versions===undefined?[]:arr(w.versions,10000).map(v=>{
   const r=obj(v),digest=fingerprint(r.fingerprint),first=time(r.first_seen_ms),last=time(r.last_seen_ms);
@@ -111,7 +111,10 @@ export function parseInspection(v:unknown,expected:string):Inspection{
  const progress=d.evaluation_progress==null?null:parseRetrieval(d.evaluation_progress,row.id,false);const modelProgress=d.model_evaluation_progress==null?null:parseModelEvaluation(d.model_evaluation_progress,row.id,false);const liveProgress=d.live_safety_progress==null?null:parseLiveSafety(d.live_safety_progress,row.id,false);const checkpoints=[progress,modelProgress,liveProgress].filter(v=>v!==null);require(checkpoints.length<=1&&(!checkpoints.length||output===null),"Conflicting checkpoints or validated output");
  require(!output||"workflow_id" in output||!output.fixture_only,"CI fixture evidence is not operational");
  if(output){const prefix="workflow_id" in output?output.workflow_id==="retrieval-local"?"n8n-retrieval-":output.workflow_id==="model-evaluation"?"n8n-eval-"+output.suite+"-":output.workflow_id==="safety-live"?"n8n-live-safety-":"n8n-safety-":"n8n-";require(new RegExp("^"+prefix+row.id+"-\\d{13}$").test(output.run_id),"Output belongs to a different execution");}
- return {...row,alert:o.alert===null?null:alert(o.alert),detail:{nodes,edges,probes,source,observed_ms:time(d.observed_ms)!,output_state:str(d.output_state),output,evaluation_progress:progress,model_evaluation_progress:modelProgress,live_safety_progress:liveProgress}};
+ const portfolio=d.portfolio_projection==null?undefined:obj(d.portfolio_projection);
+ if(portfolio)require(["all_profiles","without_balanced","multiple_models"].includes(str(portfolio.scenario))&&
+   (portfolio.recommended_profile===null||typeof portfolio.recommended_profile==="string"&&/^[a-z0-9-]{1,48}$/.test(portfolio.recommended_profile)),"Invalid portfolio projection");
+ return {...row,alert:o.alert===null?null:alert(o.alert),detail:{portfolio_projection:portfolio?{scenario:str(portfolio.scenario),recommended_profile:optional(portfolio.recommended_profile)}:undefined,nodes,edges,probes,source,observed_ms:time(d.observed_ms)!,output_state:str(d.output_state),output,evaluation_progress:progress,model_evaluation_progress:modelProgress,live_safety_progress:liveProgress}};
 }
 export function parseDailyAcceptance(v:unknown):DailyAcceptance|null{
  if(v==null)return null;

@@ -135,13 +135,13 @@ test("publishing requires active master PR and verification rules",()=>{
   assert.doesNotThrow(()=>requireMasterRules([{...rules[0],parameters:{required_approving_review_count:0}},...rules.slice(1)]));
   assert.throws(()=>requireMasterRules([{...rules[0],parameters:{}},...rules.slice(1)]));
 });
-test("assembly preserves both paths, pinned evidence and production exclusions",()=>{
+test("assembly preserves both paths, pinned evidence and rejects unlisted production assets",()=>{
   const dir=mkdtempSync(path.join(tmpdir(),"psyche-pages-test-"));
   function put(name,data){const f=path.join(dir,name);mkdirSync(path.dirname(f),{recursive:true});writeFileSync(f,data);}
   try {
     put("production/index.html",'<script src="/psyche-monitoring/assets/app.js"></script>');
     put("production/assets/app.js","production");
-    put("production/ai-model-benchmark/workflow.json","excluded");
+    put("production/ai-model-benchmark/private.json","excluded");
     put("development/index.html",'<script src="/psyche-monitoring/dev/assets/app.js"></script>');
     put("development/assets/app.js","development");
     put("development/ai-model-benchmark/run.json",JSON.stringify(evidence));
