@@ -112,6 +112,9 @@ test("assembly preserves both paths, pinned evidence and rejects unlisted produc
     const files=fileHashes(path.join(dir,"development"));
     assert.throws(()=>fileHashes(path.join(dir,"production"),"production"));
     rmSync(path.join(dir,"production/ai-model-benchmark"),{recursive:true});
+    put("production/ai-model-benchmark/index.html","portfolio detail");
+    put("production/ai-model-benchmark/workflow.json","{}");
+    assert.doesNotThrow(()=>fileHashes(path.join(dir,"production"),"production"));
     put("plan.json",JSON.stringify({...initial,evidence,devFiles:files,devBuildRun:"123",releaseId:"123-1",recoverId:null}));
     execFileSync(process.execPath,[publisher,"assemble"],{cwd:dir,env:{...process.env,GITHUB_RUN_ID:"124",DEV_ARTIFACT_ID:"1",PROD_ARTIFACT_ID:"2"}});
     const candidate=JSON.parse(readFileSync(path.join(dir,"candidate.json"),"utf8"));
@@ -119,7 +122,7 @@ test("assembly preserves both paths, pinned evidence and rejects unlisted produc
     assert.deepEqual(publicManifest(candidate),JSON.parse(readFileSync(path.join(dir,"site/release.json"),"utf8")));
     assert.match(readFileSync(path.join(dir,"site/index.html"),"utf8"),/\/psyche-monitoring\/assets\//);
     assert.match(readFileSync(path.join(dir,"site/dev/index.html"),"utf8"),/\/psyche-monitoring\/dev\/assets\//);
-    assert.equal(existsSync(path.join(dir,"site/ai-model-benchmark")),false);
+    assert.equal(readFileSync(path.join(dir,"site/ai-model-benchmark/index.html"),"utf8"),"portfolio detail");
     assert.deepEqual(fileHashes(path.join(dir,"site/dev")),files);
     put("development/assets/app.js","tampered");
     assert.throws(()=>execFileSync(process.execPath,[publisher,"assemble"],{cwd:dir,stdio:"pipe"}));
