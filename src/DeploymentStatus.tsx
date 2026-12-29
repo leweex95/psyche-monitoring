@@ -22,8 +22,8 @@ async function json(url:string) {
 async function compare(base:string,head:string):Promise<Comparison> {
   return base===head?{status:"identical",ahead_by:0,behind_by:0}:json(api+"/compare/"+base+"..."+head);
 }
-async function latestDeployment():Promise<Health|null> {
-  const result=await json(api+"/actions/workflows/deploy.yml/runs?status=completed&per_page=20");
+async function latestDeployment(workflow:string):Promise<Health|null> {
+  const result=await json(api+"/actions/workflows/"+workflow+"/runs?status=completed&per_page=20");
   if(!Array.isArray(result.workflow_runs))throw Error("Invalid runs");
   const runs=(result.workflow_runs as DeploymentRun[]).filter(r=>r.status==="completed")
     .sort((a,b)=>Date.parse(b.updated_at)-Date.parse(a.updated_at)||b.id-a.id);
@@ -36,7 +36,7 @@ async function latestDeployment():Promise<Health|null> {
   return null;
 }
 type Status={pins:Pins;master:string|null;changes:ReturnType<typeof deploymentChanges>|null;
-  health:Health|null;runsAvailable:boolean};
+  health:Health|null;devHealth:Health|null;runsAvailable:boolean};
 export function DeploymentStatus({collapsed=false,onExpand}:{collapsed?:boolean;onExpand?:()=>void}) {
   const [status,setStatus]=useState<Status|null>(null);
   const [loading,setLoading]=useState(false);
@@ -47,7 +47,7 @@ export function DeploymentStatus({collapsed=false,onExpand}:{collapsed?:boolean;
     try {
       const pins:Pins=await json("/psyche-monitoring/release.json");
       if(!shaPattern.test(pins.production)||!shaPattern.test(pins.development?.sha))throw Error("Invalid pins");
-      let master:string|null=null,changes:Status["changes"]=null,health:Health|null=null,runsAvailable=false;
+      let master:string|null=null,changes:Status["changes"]=null,health:Health|null=null,devHealth:Health|null=null,runsAvailable=false;
       try {
         const commit=await json(api+"/commits/master");
         if(!shaPattern.test(commit.sha))throw Error("Invalid master");
@@ -58,10 +58,10 @@ export function DeploymentStatus({collapsed=false,onExpand}:{collapsed?:boolean;
         changes=deploymentChanges(pins.production,pins.development.sha,masterSha,release,dev);
       } catch { /* Keep published pins visible when GitHub is unavailable. */ }
       try {
-        health=await latestDeployment();
+        [health,devHealth]=await Promise.all([latestDeployment("deploy.yml"),latestDeployment("deploy-dev.yml")]);
         runsAvailable=true;
       } catch { /* GitHub API may be rate limited or unavailable. */ }
-      setStatus({pins,master,changes,health,runsAvailable});
+      setStatus({pins,master,changes,health,devHealth,runsAvailable});
     } catch {setError(true);}
     finally {setLoading(false);}
   },[]);
@@ -92,8 +92,9 @@ export function DeploymentStatus({collapsed=false,onExpand}:{collapsed?:boolean;
       <p>{status.changes?.unmerged==null?"Development comparison unavailable.":
         <>{status.changes.unmerged?status.changes.unmerged+" development commits are not on master.":"Development has no commits outside master."}
         {!!status.changes.developmentBehind&&` Development is missing ${status.changes.developmentBehind} master commits.`}</>}</p>
+      {status.runsAvailable&&status.devHealth&&<p>DEV deployment {status.devHealth.result==="failure"?"failed or was interrupted":"succeeded"} · <a href={repo+"/actions/runs/"+Number(status.devHealth.run.id)} target="_blank" rel="noreferrer">DEV run #{Number(status.devHealth.run.id)}</a></p>}
       <p>{!status.runsAvailable?"Deployment run history unavailable.":status.health?
-        <>{status.health.result==="failure"?"Latest deployment failed or was interrupted":"Latest deployment succeeded"} · <a href={repo+"/actions/runs/"+Number(status.health.run.id)} target="_blank" rel="noreferrer">Run #{Number(status.health.run.id)}</a> · {new Date(status.health.run.updated_at).toLocaleString()}</>:"No completed deployment in the latest 20 runs."}</p>
+        <>{status.health.result==="failure"?"Latest PROD deployment failed or was interrupted":"Latest PROD deployment succeeded"} · <a href={repo+"/actions/runs/"+Number(status.health.run.id)} target="_blank" rel="noreferrer">Run #{Number(status.health.run.id)}</a> · {new Date(status.health.run.updated_at).toLocaleString()}</>:"No completed deployment in the latest 20 runs."}</p>
       </>:<p>{error?"Published release status unavailable.":window.location.origin!=="https://leweex95.github.io"?"Release status is available on hosted development.":"Loading release status…"}</p>}
       {error&&status&&<p role="status">Refresh failed. Showing the previous result.</p>}
       <button className="text-button" disabled={loading} onClick={()=>void refresh()}>{loading?"Refreshing…":"Refresh status"}</button>

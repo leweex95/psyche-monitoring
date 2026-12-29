@@ -1,0 +1,61 @@
+name: Deploy DEV
+on:
+  pull_request_target:
+    branches: [master]
+    types: [closed]
+  workflow_run:
+    workflows: [Deploy selected branch to DEV]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: psyche-dev-request
+  cancel-in-progress: false
+  queue: max
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/master' && ((github.event_name == 'pull_request_target' && github.event.pull_request.merged == true) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+      ref: ${{ steps.resolve.outputs.ref }}
+      intent: ${{ steps.resolve.outputs.intent }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/resolve-pages-request.mjs dev
+  publish:
+    needs: resolve
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pages: write
+      pull-requests: read
+      issues: read
+      deployments: write
+      id-token: write
+    uses: ./.github/workflows/publish-pages.yml
+    with:
+      mode: development
+      source_ref: ${{ needs.resolve.outputs.ref }}
+      source_sha: ${{ needs.resolve.outputs.sha }}
+  intent:
+    needs: [resolve, publish]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          INTENT: ${{ needs.resolve.outputs.intent }}
+        run: printf '%s' "$INTENT" > intent.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deployment-intent
+          path: intent.json
+          retention-days: 7

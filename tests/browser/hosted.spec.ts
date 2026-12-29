@@ -52,8 +52,8 @@ test("development deployment status separates unreleased and unmerged commits an
  await expect(page.getByText("Review for the next production deployment.")).toBeVisible();
  await expect(page.getByText("3 merged commits awaiting production.")).toBeVisible();
  await expect(page.getByText("2 development commits are not on master.")).toBeVisible();
- await expect(page.getByRole("link",{name:"Run #123"})).toHaveAttribute("href","https://github.com/leweex95/psyche-monitoring/actions/runs/123");
- await expect(page.getByText("Latest deployment succeeded")).toBeVisible();
+ await expect(page.getByRole("link",{name:"Run #123",exact:true})).toHaveAttribute("href","https://github.com/leweex95/psyche-monitoring/actions/runs/123");
+ await expect(page.getByText("Latest PROD deployment succeeded")).toBeVisible();
  await expect(page.getByRole("link",{name:master.slice(0,12)})).toBeVisible();
  const sidebar=page.locator(".dev-sidebar-layout .direct-sidebar");
  const dimensions=()=>sidebar.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight,scrollHeight:el.scrollHeight}));

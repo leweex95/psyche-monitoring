@@ -1,0 +1,9 @@
+name: Deploy selected branch to DEV
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  request:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "DEV requested for the selected branch. The trusted publisher will verify and publish this commit."

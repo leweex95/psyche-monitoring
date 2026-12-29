@@ -15,12 +15,12 @@ export function comparisonCounts(base:string, head:string, comparison:Comparison
 }
 
 const failures=new Set(["failure","timed_out","cancelled","action_required","startup_failure"]);
-// A merged PR without opt-in is a successful workflow with no deployment.
-// Ignore it when determining the result of the latest release attempt.
+// Reusable publisher jobs may have a caller prefix in the Actions API.
 export function deploymentResult(run:DeploymentRun,jobs:DeploymentJob[]):"success"|"failure"|null {
   if(run.status!=="completed")return null;
-  const relevant=jobs.filter(j=>["plan","production","development","assemble","deploy"].includes(j.name) && j.status==="completed");
+  const name=(j:DeploymentJob)=>j.name.split(" / ").at(-1)??j.name;
+  const relevant=jobs.filter(j=>["resolve","plan","production","development","assemble","deploy","intent","publish"].includes(name(j)) && j.status==="completed");
   if(relevant.some(j=>failures.has(j.conclusion??"")))return "failure";
-  if(relevant.some(j=>j.name==="deploy" && j.conclusion==="success") && run.conclusion==="success")return "success";
+  if(relevant.some(j=>name(j)==="deploy" && j.conclusion==="success") && run.conclusion==="success")return "success";
   return null;
 }
