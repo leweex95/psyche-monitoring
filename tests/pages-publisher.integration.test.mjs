@@ -19,10 +19,10 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
   let master,run=100;
   const invoke=(command,extra={})=>execFileSync(process.execPath,["--import",mock,publisher,command],{cwd:dir,stdio:"pipe",
     env:{...process.env,GITHUB_REPOSITORY:"leweex95/psyche-monitoring",GITHUB_REF:"refs/heads/master",
-      GH_TOKEN:"mock",GITHUB_RUN_ID:String(run),GITHUB_RUN_ATTEMPT:"1",GITHUB_OUTPUT:output,
+      GH_TOKEN:"mock",GITHUB_ACTOR:"test-actor",GITHUB_ACTOR_ID:"123",GITHUB_RUN_ID:String(run),GITHUB_RUN_ATTEMPT:"1",GITHUB_OUTPUT:output,
       DEV_ARTIFACT_ID:"1001",PROD_ARTIFACT_ID:"1002",
       MOCK_PAGES_STATE:stateFile,EVENT_NAME:"workflow_dispatch",GITHUB_EVENT_NAME:"workflow_dispatch",
-      TRUSTED_DEV_REFS:JSON.stringify([LEGACY_REF,ref]),...extra}});
+      TRUSTED_DEV_REFS:JSON.stringify([LEGACY_REF,ref,"refs/heads/master"]),...extra}});
   function plan(mode,extra={}) {run++;invoke("plan",{RELEASE_MODE:mode,PROD_SHA:master,...extra});return read("plan.json");}
   function put(name,content) {
     const f=path.join(dir,name);mkdirSync(path.dirname(f),{recursive:true});writeFileSync(f,content);
@@ -50,12 +50,15 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     git("init","-b","master");
     git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","first");
     master=git("rev-parse","HEAD");const first=master;
-    const initial={refs:{[LEGACY_REF]:LEGACY_SHA,[ref]:B},deployments:[],legacyDeleted:true,legacyFilePresent:true};
+    const initial={refs:{[LEGACY_REF]:LEGACY_SHA,[ref]:B,"refs/heads/master":first},deployments:[],legacyDeleted:true,legacyFilePresent:true};
     write("state.json",initial);
     assert.throws(()=>plan("initialize")); // deleted state alone is insufficient
     initial.legacyFilePresent=false;
     write("state.json",initial);
     plan("initialize");assemble();begin();publish(1);
+    const defaultDev=plan("development",{DEV_REF:"",DEV_SHA:""});
+    assert.deepEqual(defaultDev.development,{ref:"refs/heads/master",sha:first});
+    assert.throws(()=>plan("development",{DEV_REF:"refs/heads/untrusted"}));
     git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","second");
     master=git("rev-parse","HEAD");
     assert.throws(()=>plan("production",{EVENT_NAME:"push"}));
@@ -86,7 +89,9 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     assemble();begin();publish(7);
     assert.equal(read("state.json").deployments[5].statuses[0].state,"success");
     assert.throws(()=>plan("development",{DEV_REF:"refs/heads/untrusted"}));
-    const state=read("state.json");state.noReview=true;write("state.json",state);
+    git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","next candidate");
+    master=git("rev-parse","HEAD");
+    const state=read("state.json");state.noReview=true;state.unapproved=null;write("state.json",state);
     assert.throws(()=>plan("production"));
     state.noReview=false;state.changesRequested=true;write("state.json",state);
     assert.throws(()=>plan("production"));
@@ -94,6 +99,11 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     assert.throws(()=>plan("production"));
     state.noCI=false;state.unapproved=master;write("state.json",state);
     assert.throws(()=>plan("production"));
+    state.noReview=true;state.unapproved=null;write("state.json",state);
+    const owner=plan("production",{PROD_SHA:"",GITHUB_SHA:master,GITHUB_ACTOR:"leweex95",GITHUB_ACTOR_ID:"74991597"});
+    assert.equal(owner.production,master);
+    assert.throws(()=>plan("production",{PROD_SHA:"",GITHUB_SHA:master,GITHUB_ACTOR:"outsider",GITHUB_ACTOR_ID:"123"}));
+    state.noReview=false;write("state.json",state);
     // Merge events opt in independently of the editable PR description.
     state.unapproved=null;state.noReview=false;state.noCI=false;
     git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","third");
@@ -108,17 +118,17 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
       body:"- [ ] Deploy to production after merge"}};
     const auto={EVENT_NAME:"pull_request_target",GITHUB_EVENT_NAME:"pull_request_target",GITHUB_EVENT_PATH:path.join(dir,"event.json")};
     write("event.json",event);
-    assert.equal(plan("production",auto).skip,true);
+    assert.equal(plan("production",auto).development.sha,third);
     event.pull_request.body="- [x] Deploy to production after merge";write("event.json",event);
     state.comments=[comment("outsider",command)];write("state.json",state);
-    assert.equal(plan("production",auto).skip,true);
+    assert.equal(plan("production",auto).development.sha,third);
     state.comments=[{...comment("maintainer",command),updated_at:"2026-01-01T01:00:00Z"}];write("state.json",state);
-    assert.equal(plan("production",auto).skip,true);
+    assert.equal(plan("production",auto).development.sha,third);
     state.comments=[comment("maintainer",command)];state.noCI=true;write("state.json",state);
     assert.throws(()=>plan("production",auto));
     state.noCI=false;write("state.json",state);
     const automatic=plan("production",auto);
-    assert.equal(automatic.production,third);assert.equal(automatic.development.sha,B);
+    assert.equal(automatic.production,third);assert.equal(automatic.development.sha,third);
     assemble();
     state.comments.push(comment("maintainer","/cancel-production "+"c".repeat(40),2));write("state.json",state);
     assert.throws(()=>invoke("begin",auto));
@@ -147,5 +157,15 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     write("plan.json",older);
     assert.throws(()=>invoke("begin",auto)); // forward-only guard at publish time
     assert.equal(plan("production",auto).skip,true); // delayed event plans after newer release
+    git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","owner release");
+    master=git("rev-parse","HEAD");
+    const final=read("state.json");final.noReview=true;write("state.json",final);
+    const dispatch={RELEASE_MODE:"production",PROD_SHA:"",GITHUB_SHA:master,GITHUB_ACTOR:"leweex95",GITHUB_ACTOR_ID:"74991597"};
+    plan("production",dispatch);assemble();invoke("begin",dispatch);publish(10);
+    // Subsequent DEV releases can restore the owner-authorized journal pin.
+    const afterOwner=plan("development",{DEV_REF:ref});
+    assert.equal(afterOwner.production,master);
+    assemble();begin();publish(11);
+
   } finally {rmSync(dir,{recursive:true,force:true});}
 });

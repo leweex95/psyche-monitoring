@@ -54,7 +54,7 @@ async function resolveRef(ref,requested) {
   }
   return {ref,sha};
 }
-async function approvedMaster(sha) {
+async function approvedMaster(sha, requireApproval=true) {
   firstParent("history",sha);
   const pulls=await api("/commits/"+sha+"/pulls");
   const pull=pulls.find(p=>p.merged_at && p.base?.ref==="master" && p.base?.repo?.full_name===repo && p.merge_commit_sha===sha);
@@ -68,7 +68,7 @@ async function approvedMaster(sha) {
     if(page===10)throw Error("Review history exceeds validation limit");
   }
   requireNoRequestedChanges(reviews);
-  requireOwnerApproval(await prComments(p.number),p.head.sha,p.merged_at);
+  if(requireApproval) requireOwnerApproval(await prComments(p.number),p.head.sha,p.merged_at);
   const checks=await api("/commits/"+p.head.sha+"/check-runs?per_page=100");
   if(checks.total_count>100)throw Error("Too many checks to validate safely");
   const matching=checks.check_runs.filter(c=>c.name==="verify" && c.app?.slug==="github-actions" &&
@@ -95,10 +95,13 @@ async function prComments(number) {
   }
   return comments;
 }
-async function authorizedMerge() {
+function mergedEvent() {
   const event=read(env.GITHUB_EVENT_PATH);
   if(event.action!=="closed")throw Error("Expected closed PR event");
-  const snapshot=requireMergedEvent(env.GITHUB_EVENT_NAME,env.GITHUB_REF,event.pull_request,repo);
+  return requireMergedEvent(env.GITHUB_EVENT_NAME,env.GITHUB_REF,event.pull_request,repo);
+}
+async function authorizedMerge() {
+  const snapshot=mergedEvent();
   if(!releaseOptIn(snapshot.body))return null;
   const p=requireMergedPull(await api("/pulls/"+snapshot.number),snapshot.merge_commit_sha,repo);
   if(p.head.sha!==snapshot.head.sha || p.merged_at!==snapshot.merged_at)throw Error("Merged PR changed");
@@ -149,13 +152,14 @@ async function publishedFilesMatch(files,prefix) {
   } catch {return false;}
 }
 async function plan() {
-  const automatic=env.EVENT_NAME==="pull_request_target";
-  let autoSha;
-  if(automatic) {
+  const mergeEvent=env.EVENT_NAME==="pull_request_target";
+  let mergeSha, autoSha;
+  if(mergeEvent) {
+    mergeSha=mergedEvent().merge_commit_sha;
     autoSha=await authorizedMerge();
-    if(!autoSha) {console.log("No authorized production opt-in");return {skip:true};}
   } else requireManualRelease(env.EVENT_NAME,env.GITHUB_REF);
-  const mode=automatic?"production":env.RELEASE_MODE;
+  const automatic=Boolean(autoSha);
+  const mode=mergeEvent?(automatic?"production":"development"):env.RELEASE_MODE;
   await preflight();
   const previous=await latest();
   assertJournalReady(previous,mode);
@@ -163,10 +167,18 @@ async function plan() {
     console.log("Production already includes this merge or a newer release");
     return {skip:true};
   }
+  if(mergeEvent) {
+    await approvedMaster(mergeSha,false);
+    const dev=previous?.candidate.development;
+    if(dev?.ref==="refs/heads/master" && !newerOnMaster("history",dev.sha,mergeSha) && !automatic) {
+      console.log("Development already includes this merge or a newer release");
+      return {skip:true};
+    }
+  }
   if(mode==="recover") {
     if(!previous)throw Error("No journal entry to recover");
     const c=previous.candidate;
-    await approvedMaster(c.production);
+    await approvedMaster(c.production,false);
     return {production:c.production,development:c.development,evidence:c.evidence,
       devFiles:c.devFiles,devBuildRun:c.devBuildRun,
       prodFiles:c.prodFiles,prodBuildRun:c.prodBuildRun,
@@ -175,7 +187,7 @@ async function plan() {
   if(mode==="recover-previous") {
     if(previous.success)throw Error("Latest release is already successful");
     const c=await lastSuccessful();
-    await approvedMaster(c.production);
+    await approvedMaster(c.production,false);
     return {production:c.production,development:c.development,evidence:c.evidence,
       devFiles:c.devFiles,devBuildRun:c.devBuildRun,
       prodFiles:c.prodFiles,prodBuildRun:c.prodBuildRun,
@@ -183,18 +195,29 @@ async function plan() {
   }
   if(previous && !previous.success) throw Error("Unfinished release journal. Run recover before publishing.");
   if(previous && !await liveMatches(previous.candidate,4)) throw Error("Published site differs from journal. Run recover.");
+  const requested=automatic?autoSha:(env.PROD_SHA || (mode==="production"?env.GITHUB_SHA:undefined));
+  const ownerDispatch=!mergeEvent && env.EVENT_NAME==="workflow_dispatch" &&
+    env.GITHUB_REF==="refs/heads/master" && env.GITHUB_ACTOR_ID==="74991597" &&
+    env.GITHUB_ACTOR?.toLowerCase()==="leweex95" &&
+    ["production","rollback-production"].includes(mode);
   const productionSha=["production","rollback-production","initialize"].includes(mode)
-    ? await approvedMaster(requireSha(automatic?autoSha:env.PROD_SHA)) : undefined;
+    ? await approvedMaster(requireSha(requested),
+        !(ownerDispatch || previous?.candidate.production===requested)) : undefined;
   let selected;
+  if(mergeEvent) selected={ref:"refs/heads/master",sha:mergeSha};
   if(mode==="initialize") selected=await resolveRef(LEGACY_REF,LEGACY_SHA);
-  if(mode==="development") selected=await resolveRef(env.DEV_REF,env.DEV_SHA||undefined);
+  if(mode==="development" && !mergeEvent) selected=await resolveRef(env.DEV_REF || "refs/heads/master",env.DEV_SHA||undefined);
   const pins=selectPins(mode,previous?.candidate,productionSha,selected);
+  if(mergeEvent && previous?.candidate.development.ref==="refs/heads/master" &&
+     newerOnMaster("history",mergeSha,previous.candidate.development.sha))
+    pins.development=previous.candidate.development;
+  else if(mergeEvent) pins.development=selected;
   const evidence=previous?.candidate.development.sha===pins.development.sha?previous.candidate.evidence:null;
   const sameProduction=previous?.candidate.production===pins.production;
   return {production:pins.production,development:pins.development,evidence,
     devFiles:evidence?previous.candidate.devFiles:null,devBuildRun:evidence?previous.candidate.devBuildRun:null,
     prodFiles:sameProduction?previous.candidate.prodFiles:null,prodBuildRun:sameProduction?previous.candidate.prodBuildRun:null,
-    releaseId:env.GITHUB_RUN_ID+"-"+env.GITHUB_RUN_ATTEMPT,previousId:previous?.id??null,recoverId:null,automatic};
+    releaseId:env.GITHUB_RUN_ID+"-"+env.GITHUB_RUN_ATTEMPT,previousId:previous?.id??null,recoverId:null,automatic,mergeEvent,ownerDispatch};
 }
 function copyTree(from,to) {
   const st=lstatSync(from);
@@ -246,12 +269,23 @@ async function restore(production=false) {
 async function begin() {
   await preflight();
   const c=validateCandidate(read("candidate.json")), p=read("plan.json");
-  if(p.automatic) {
-    const authorized=await authorizedMerge();
-    if(authorized!==c.production)throw Error("Production authorization no longer valid");
+  if(p.mergeEvent) {
+    const sha=mergedEvent().merge_commit_sha;
+    await approvedMaster(sha,false);
+    if(p.automatic && await authorizedMerge()!==c.production)
+      throw Error("Production authorization no longer valid");
+    if(c.development.sha!==sha && !(c.development.ref==="refs/heads/master" &&
+      newerOnMaster("history",sha,c.development.sha))) throw Error("Development merge changed");
   } else requireManualRelease(env.GITHUB_EVENT_NAME??env.EVENT_NAME,env.GITHUB_REF);
-  await approvedMaster(c.production);
   const current=await latest();
+  const ownerDispatch=p.ownerDispatch && env.GITHUB_EVENT_NAME==="workflow_dispatch" &&
+    env.GITHUB_REF==="refs/heads/master" && env.GITHUB_ACTOR_ID==="74991597" &&
+    env.GITHUB_ACTOR?.toLowerCase()==="leweex95" &&
+    ["production","rollback-production"].includes(env.RELEASE_MODE) &&
+    c.production===(env.PROD_SHA || (env.RELEASE_MODE==="production"?env.GITHUB_SHA:undefined));
+  const priorAuthorized=current?.candidate.production===c.production ||
+    (p.recoverPrevious && (await lastSuccessful()).production===c.production);
+  await approvedMaster(c.production,!(ownerDispatch || priorAuthorized));
   assertUnchanged(p.previousId,current);
   if(p.automatic)requireForwardProduction("history",current?.candidate.production,c.production);
   if(p.recoverId) {

@@ -9,17 +9,19 @@ on:
         description: Release operation
         required: true
         type: choice
-        options: [development, production, rollback-production, initialize, recover, recover-previous]
+        default: production
+        options: [production, development, rollback-production, initialize, recover, recover-previous]
       dev_ref:
-        description: Exact trusted ref (refs/heads/...)
+        description: Exact trusted ref (defaults to master)
         required: false
+        default: refs/heads/master
         type: string
       dev_sha:
         description: Optional full SHA reachable from the trusted ref
         required: false
         type: string
       prod_sha:
-        description: Full eligible master SHA for production, rollback-production or initialize
+        description: Optional master SHA for production (defaults to selected master commit); required for rollback or initialize
         required: false
         type: string
 permissions:
@@ -313,6 +315,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_AUTOMATION_LOGINS: ${{ vars.RELEASE_AUTOMATION_LOGINS }}
+          RELEASE_MODE: ${{ inputs.mode }}
+          PROD_SHA: ${{ inputs.prod_sha }}
         run: node tools/scripts/pages-publisher.mjs begin
       - id: pages
         uses: actions/deploy-pages@v4
