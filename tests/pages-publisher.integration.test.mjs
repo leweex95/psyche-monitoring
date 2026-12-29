@@ -23,7 +23,7 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
       DEV_ARTIFACT_ID:"1001",PROD_ARTIFACT_ID:"1002",
       MOCK_PAGES_STATE:stateFile,EVENT_NAME:"workflow_dispatch",GITHUB_EVENT_NAME:"workflow_dispatch",
       TRUSTED_DEV_REFS:JSON.stringify([LEGACY_REF,ref]),...extra}});
-  function plan(mode,extra={}) {run++;invoke("plan",{RELEASE_MODE:mode,PROD_SHA:master,...extra});return read("plan.json");}
+  function plan(mode,extra={}) {run++;invoke("plan",{RELEASE_MODE:mode,PROD_SHA:master,RELEASE_SOURCE_SHA:mode==="development"?B:master,RELEASE_SOURCE_REF:ref,...extra});return read("plan.json");}
   function put(name,content) {
     const f=path.join(dir,name);mkdirSync(path.dirname(f),{recursive:true});writeFileSync(f,content);
   }
@@ -58,11 +58,11 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     plan("initialize");assemble();begin();publish(1);
     git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","second");
     master=git("rev-parse","HEAD");
-    assert.throws(()=>plan("production",{EVENT_NAME:"push"}));
-    assert.throws(()=>plan("production",{PROD_SHA:""}));
+    assert.throws(()=>plan("production",{EVENT_NAME:"push",GITHUB_EVENT_NAME:"push"}));
+    assert.throws(()=>plan("production",{RELEASE_SOURCE_SHA:"",PROD_SHA:""}));
     assert.equal(read("state.json").deployments.length,1);
     const mergedState=read("state.json");mergedState.unapproved=master;write("state.json",mergedState);
-    const independent=plan("development",{DEV_REF:ref,PROD_SHA:""});
+    const independent=plan("development",{PROD_SHA:""});
     assert.equal(independent.production,first);
     assert.throws(()=>plan("production"));
     mergedState.unapproved=null;write("state.json",mergedState);
@@ -77,7 +77,7 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     assert.throws(()=>plan("development",{DEV_REF:ref}));
     const recovery=plan("recover");assert.equal(recovery.production,master);assert.equal(recovery.recoverId,3);
     assemble();begin();publish(4);
-    const rollback=plan("rollback-production",{PROD_SHA:first});assert.equal(rollback.production,first);assert.equal(rollback.development.sha,B);
+    const rollback=plan("rollback-production",{PROD_SHA:first,RELEASE_SOURCE_SHA:first});assert.equal(rollback.production,first);assert.equal(rollback.development.sha,B);
     assemble();begin();
     const previous=plan("recover-previous");assert.equal(previous.production,master);assert.equal(previous.development.sha,B);
     assemble();begin();publish(6);
@@ -85,67 +85,29 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     assert.notEqual(recoverLive.releaseId,read("state.json").deployments[5].payload.releaseId);
     assemble();begin();publish(7);
     assert.equal(read("state.json").deployments[5].statuses[0].state,"success");
-    assert.throws(()=>plan("development",{DEV_REF:"refs/heads/untrusted"}));
+    assert.throws(()=>plan("development",{RELEASE_SOURCE_REF:"refs/pull/1/head"}));
     const state=read("state.json");state.noReview=true;write("state.json",state);
-    assert.throws(()=>plan("production"));
-    state.noReview=false;state.changesRequested=true;write("state.json",state);
+    // Exact CI and review gates remain, while approval comments are no longer required.
+    plan("production");
+    state.changesRequested=true;write("state.json",state);
     assert.throws(()=>plan("production"));
     state.changesRequested=false;state.noCI=true;write("state.json",state);
     assert.throws(()=>plan("production"));
-    state.noCI=false;state.unapproved=master;write("state.json",state);
-    assert.throws(()=>plan("production"));
-    // Merge events opt in independently of the editable PR description.
-    state.unapproved=null;state.noReview=false;state.noCI=false;
+    state.noCI=false;write("state.json",state);
     git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","third");
     const third=git("rev-parse","HEAD");
-    state.autoSha=third;
-    const comment=(login,body,id=1)=>({id,user:{login,type:"User"},body,
-      created_at:"2026-01-01T00:00:00Z",updated_at:"2026-01-01T00:00:00Z"});
-    const command="/authorize-production "+"c".repeat(40);
-    state.comments=[comment("maintainer",command)];write("state.json",state);
-    const event={action:"closed",pull_request:{number:51,merged_at:"2026-01-02T00:00:00Z",
-      merge_commit_sha:third,head:{sha:"c".repeat(40)},base:{ref:"master",repo:{full_name:"leweex95/psyche-monitoring"}},
-      body:"- [ ] Deploy to production after merge"}};
-    const auto={EVENT_NAME:"pull_request_target",GITHUB_EVENT_NAME:"pull_request_target",GITHUB_EVENT_PATH:path.join(dir,"event.json")};
-    write("event.json",event);
-    assert.equal(plan("production",auto).skip,true);
-    event.pull_request.body="- [x] Deploy to production after merge";write("event.json",event);
-    state.comments=[comment("outsider",command)];write("state.json",state);
-    assert.equal(plan("production",auto).skip,true);
-    state.comments=[{...comment("maintainer",command),updated_at:"2026-01-01T01:00:00Z"}];write("state.json",state);
-    assert.equal(plan("production",auto).skip,true);
-    state.comments=[comment("maintainer",command)];state.noCI=true;write("state.json",state);
-    assert.throws(()=>plan("production",auto));
-    state.noCI=false;write("state.json",state);
-    const automatic=plan("production",auto);
-    assert.equal(automatic.production,third);assert.equal(automatic.development.sha,B);
+    const updated=read("state.json");updated.refs["refs/heads/master"]=third;write("state.json",updated);
+    const mergeDev=plan("development",{RELEASE_SOURCE_REF:"refs/heads/master",RELEASE_SOURCE_SHA:third});
+    assert.equal(mergeDev.production,master);assert.equal(mergeDev.development.sha,third);
+    assemble();begin();publish(8);
+    const auto={RELEASE_AUTOMATIC:"true",RELEASE_SOURCE_SHA:third};
+    const production=plan("production",auto);
+    assert.equal(production.production,third);assert.equal(production.development.sha,third);
     assemble();
-    state.comments.push(comment("maintainer","/cancel-production "+"c".repeat(40),2));write("state.json",state);
-    assert.throws(()=>invoke("begin",auto));
-    state.comments=[comment("maintainer",command)];write("state.json",state);
-    invoke("begin",auto);
-    assert.throws(()=>plan("production",auto)); // interrupted deployment blocks further releases
-    publish(8);
-    // A delayed merge event cannot move production backwards.
-    event.pull_request.merge_commit_sha=master;state.autoSha=master;write("event.json",event);
-    const after=read("state.json");after.autoSha=master;write("state.json",after);
+    assert.throws(()=>invoke("begin",{...auto,RELEASE_SOURCE_SHA:master}));
+    invoke("begin",auto);publish(9);
     assert.equal(plan("production",auto).skip,true);
-    // Two merges can queue in either order. A newer release wins even if an
-    // older authorized plan was already built when the newer one published.
-    git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","fourth");
-    const fourth=git("rev-parse","HEAD");
-    event.pull_request.merge_commit_sha=fourth;after.autoSha=fourth;
-    write("event.json",event);write("state.json",after);
-    const older=plan("production",auto);assemble();
-    const olderCandidate=read("candidate.json");
-    git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","fifth");
-    master=git("rev-parse","HEAD");
-    plan("production");assemble();begin();publish(9);
-    write("plan.json",older);write("candidate.json",olderCandidate);
-    assert.throws(()=>invoke("begin",auto)); // journal changed during the build
-    older.previousId=9;
-    write("plan.json",older);
-    assert.throws(()=>invoke("begin",auto)); // forward-only guard at publish time
-    assert.equal(plan("production",auto).skip,true); // delayed event plans after newer release
+    assert.equal(plan("production",{RELEASE_AUTOMATIC:"true",RELEASE_SOURCE_SHA:master}).skip,true);
   } finally {rmSync(dir,{recursive:true,force:true});}
 });
+

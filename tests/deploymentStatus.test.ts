@@ -20,3 +20,9 @@ test("only completed release attempts determine deployment health",()=>{
   assert.equal(deploymentResult({...run,conclusion:"failure"},[job("development","failure"),job("deploy","skipped")]),"failure");
   assert.equal(deploymentResult({...run,status:"in_progress"},[job("deploy","failure")]),null);
 });
+
+test("reusable deployment job names are recognized",()=>{
+ const run={id:1,status:"completed",conclusion:"success",updated_at:"2026-01-01"};
+ assert.equal(deploymentResult(run,[{name:"publish / deploy",status:"completed",conclusion:"success"}]),"success");
+ assert.equal(deploymentResult({...run,conclusion:"failure"},[{name:"resolve",status:"completed",conclusion:"failure"}]),"failure");
+});

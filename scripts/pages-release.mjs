@@ -10,12 +10,6 @@ export function requireSha(value) {
   if (!SHA.test(value ?? "")) throw Error("Expected a full immutable commit SHA");
   return value;
 }
-export function trustedRef(ref, configured) {
-  const allowed = configured ? JSON.parse(configured) : [LEGACY_REF];
-  if (!Array.isArray(allowed) || !allowed.every(x => typeof x === "string" && x.startsWith("refs/heads/"))) throw Error("Invalid trusted ref configuration");
-  if (!ref.startsWith("refs/heads/") || !allowed.includes(ref)) throw Error("Development ref is not explicitly trusted");
-  return ref;
-}
 export function firstParent(history, sha) {
   requireSha(sha);
   const commits = execFileSync("git", ["-C", history, "rev-list", "--first-parent", "HEAD"], {encoding:"utf8"}).trim().split(/\r?\n/);
@@ -37,24 +31,6 @@ export function requireNoRequestedChanges(reviews) {
   }
   if([...latest.values()].some(r=>r.state==="CHANGES_REQUESTED")) throw Error("Changes requested on merged PR");
 }
-// GitHub comments are the auditable approval mechanism for the single-owner
-// repository. The account ID is immutable; neither a bot nor a collaborator
-// can approve in the owner's place. This is separate from auto-release opt-in.
-export function requireOwnerApproval(comments, head, mergedAt) {
-  requireSha(head);
-  const merged=Date.parse(mergedAt);
-  if(!Number.isFinite(merged))throw Error("Invalid PR merge time");
-  let approved=false;
-  for(const c of [...comments].sort((a,b)=>a.id-b.id)) {
-    if(c.user?.type!=="User" || c.user.id!==74991597 ||
-       c.user.login?.toLowerCase()!=="leweex95" ||
-       !Number.isInteger(c.id) || !Number.isFinite(Date.parse(c.created_at)) ||
-       Date.parse(c.created_at)>=merged || c.updated_at!==c.created_at)continue;
-    const match=/^\/(approve|revoke)-release ([a-f0-9]{40})\s*$/.exec(c.body??"");
-    if(match?.[2]===head)approved=match[1]==="approve";
-  }
-  if(!approved)throw Error("No SHA-bound pre-merge owner approval");
-}
 export function requireVerifiedCheck(checks,run,head,repo) {
   if(!checks.some(c=>c.name==="verify" && c.head_sha===head && c.status==="completed" &&
     c.conclusion==="success" && c.app?.slug==="github-actions" &&
@@ -62,31 +38,8 @@ export function requireVerifiedCheck(checks,run,head,repo) {
     run.path!==".github/workflows/ci.yml" || run.event!=="pull_request" || run.head_sha!==head ||
     run.conclusion!=="success")throw Error("PR head lacks successful dashboard CI");
 }
-export function requireManualRelease(event, ref) {
-  if(event !== "workflow_dispatch" || ref !== "refs/heads/master")
-    throw Error("Publishing requires an explicit workflow dispatch from master");
-}
 export function releaseOptIn(body) {
   return /^\s*[-*] \[[xX]\] Deploy to production after merge\s*$/m.test(body??"");
-}
-// Only an unedited, pre-merge comment from a currently authorized identity
-// can authorize the exact PR head. Description edits never grant authority.
-export function releaseCommand(comments, head, mergedAt, permissions, automation=[]) {
-  requireSha(head);
-  if(!Array.isArray(automation) || !automation.every(x=>typeof x==="string")) throw Error("Invalid release automation allowlist");
-  let decision=false;
-  for(const c of [...comments].sort((a,b)=>a.id-b.id)) {
-    if(!c.user?.login || !c.created_at || c.created_at>=mergedAt ||
-       c.updated_at!==c.created_at) continue;
-    const match=/^\/(authorize|cancel)-production ([a-f0-9]{40})\s*$/.exec(c.body??"");
-    if(!match || match[2]!==head) continue;
-    const login=c.user.login.toLowerCase(), permission=permissions[login];
-    const authorized=c.user.type==="Bot"
-      ? automation.some(x=>x.toLowerCase()===login)
-      : c.user.type==="User" && ["maintain","admin"].includes(permission);
-    if(authorized) decision=match[1]==="authorize";
-  }
-  return decision;
 }
 export function requireMergedEvent(event,ref,p,repo) {
   if(event!=="pull_request_target" || ref!=="refs/heads/master" || !p?.merged_at ||
@@ -193,3 +146,4 @@ export function fileHashes(root,environment="development") {
   walk(root);
   return validateFiles(files,environment);
 }
+

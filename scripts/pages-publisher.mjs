@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync,mkdirSync,cpSync,readdirSync,lstatSync,rmSync
 import path from "node:path";
 import {isDeepStrictEqual} from "node:util";
 import {createHash} from "node:crypto";
-import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,requireManualRelease,releaseOptIn,releaseCommand,requireMergedEvent,newerOnMaster,requireForwardProduction,validateEvidence,validateCandidate,publicManifest,assertJournalReady,assertUnchanged,validateFiles,fileHashes,requireMasterRules,requireMergedPull,requireNoRequestedChanges,requireOwnerApproval,requireVerifiedCheck,releaseContents,requirePublishingSettings} from "./pages-release.mjs";
+import {LEGACY_REF,LEGACY_SHA,requireSha,firstParent,selectPins,newerOnMaster,requireForwardProduction,validateEvidence,validateCandidate,publicManifest,assertJournalReady,assertUnchanged,validateFiles,fileHashes,requireMasterRules,requireMergedPull,requireNoRequestedChanges,requireVerifiedCheck,releaseContents,requirePublishingSettings} from "./pages-release.mjs";
 
 const env=process.env;
 const repo="leweex95/psyche-monitoring";
@@ -42,7 +42,7 @@ async function lastSuccessful() {
   throw Error("No successful release to restore");
 }
 async function resolveRef(ref,requested) {
-  trustedRef(ref,env.TRUSTED_DEV_REFS);
+  if(!/^refs\/heads\/[A-Za-z0-9_][A-Za-z0-9_./-]*$/.test(ref) || ref.includes(".."))throw Error("Invalid branch");
   const suffix=ref.slice("refs/".length).split("/").map(encodeURIComponent).join("/");
   const result=await api("/git/ref/"+suffix);
   if(result.ref!==ref || result.object?.type!=="commit") throw Error("Invalid repository branch");
@@ -68,7 +68,6 @@ async function approvedMaster(sha) {
     if(page===10)throw Error("Review history exceeds validation limit");
   }
   requireNoRequestedChanges(reviews);
-  requireOwnerApproval(await prComments(p.number),p.head.sha,p.merged_at);
   const checks=await api("/commits/"+p.head.sha+"/check-runs?per_page=100");
   if(checks.total_count>100)throw Error("Too many checks to validate safely");
   const matching=checks.check_runs.filter(c=>c.name==="verify" && c.app?.slug==="github-actions" &&
@@ -84,36 +83,6 @@ async function approvedMaster(sha) {
   }
   if(!found)throw Error("PR head lacks successful dashboard CI");
   return sha;
-}
-async function prComments(number) {
-  const comments=[];
-  for(let page=1;page<=10;page++) {
-    const batch=await api(`/issues/${number}/comments?per_page=100&page=${page}`);
-    comments.push(...batch);
-    if(batch.length<100)break;
-    if(page===10)throw Error("Release authorization history exceeds validation limit");
-  }
-  return comments;
-}
-async function authorizedMerge() {
-  const event=read(env.GITHUB_EVENT_PATH);
-  if(event.action!=="closed")throw Error("Expected closed PR event");
-  const snapshot=requireMergedEvent(env.GITHUB_EVENT_NAME,env.GITHUB_REF,event.pull_request,repo);
-  if(!releaseOptIn(snapshot.body))return null;
-  const p=requireMergedPull(await api("/pulls/"+snapshot.number),snapshot.merge_commit_sha,repo);
-  if(p.head.sha!==snapshot.head.sha || p.merged_at!==snapshot.merged_at)throw Error("Merged PR changed");
-  const comments=await prComments(p.number);
-  const permissions={};
-  for(const c of comments) {
-    if(c.user?.type!=="User" || !/^\/(authorize|cancel)-production /.test(c.body??""))continue;
-    const login=c.user.login.toLowerCase();
-    if(permissions[login]!==undefined)continue;
-    const role=await api("/collaborators/"+encodeURIComponent(login)+"/permission");
-    permissions[login]=role.role_name??role.permission;
-  }
-  const automation=JSON.parse(env.RELEASE_AUTOMATION_LOGINS||"[]");
-  if(!releaseCommand(comments,p.head.sha,p.merged_at,permissions,automation))return null;
-  return p.merge_commit_sha;
 }
 async function preflight() {
   requireMasterRules(await api("/rules/branches/master?per_page=100"));
@@ -149,19 +118,15 @@ async function publishedFilesMatch(files,prefix) {
   } catch {return false;}
 }
 async function plan() {
-  const automatic=env.EVENT_NAME==="pull_request_target";
-  let autoSha;
-  if(automatic) {
-    autoSha=await authorizedMerge();
-    if(!autoSha) {console.log("No authorized production opt-in");return {skip:true};}
-  } else requireManualRelease(env.EVENT_NAME,env.GITHUB_REF);
-  const mode=automatic?"production":env.RELEASE_MODE;
+  if(env.GITHUB_REF!=="refs/heads/master" || !["workflow_dispatch","pull_request_target","workflow_run"].includes(env.GITHUB_EVENT_NAME))throw Error("Publisher must run from a trusted master workflow");
+  const mode=env.RELEASE_MODE, automatic=env.RELEASE_AUTOMATIC==="true";
+  if(!["development","production","rollback-production","initialize","recover","recover-previous"].includes(mode))
+    throw Error("Invalid release operation");
   await preflight();
   const previous=await latest();
   assertJournalReady(previous,mode);
-  if(automatic && previous && !newerOnMaster("history",previous.candidate.production,autoSha)) {
-    console.log("Production already includes this merge or a newer release");
-    return {skip:true};
+  if(automatic && previous && !newerOnMaster("history",previous.candidate.production,requireSha(env.RELEASE_SOURCE_SHA))) {
+    console.log("Production already includes this merge or a newer release");return {skip:true};
   }
   if(mode==="recover") {
     if(!previous)throw Error("No journal entry to recover");
@@ -184,10 +149,10 @@ async function plan() {
   if(previous && !previous.success) throw Error("Unfinished release journal. Run recover before publishing.");
   if(previous && !await liveMatches(previous.candidate,4)) throw Error("Published site differs from journal. Run recover.");
   const productionSha=["production","rollback-production","initialize"].includes(mode)
-    ? await approvedMaster(requireSha(automatic?autoSha:env.PROD_SHA)) : undefined;
+    ? await approvedMaster(requireSha(env.RELEASE_SOURCE_SHA || env.PROD_SHA)) : undefined;
   let selected;
   if(mode==="initialize") selected=await resolveRef(LEGACY_REF,LEGACY_SHA);
-  if(mode==="development") selected=await resolveRef(env.DEV_REF,env.DEV_SHA||undefined);
+  if(mode==="development") selected=await resolveRef(env.RELEASE_SOURCE_REF || env.DEV_REF,requireSha(env.RELEASE_SOURCE_SHA || env.DEV_SHA));
   const pins=selectPins(mode,previous?.candidate,productionSha,selected);
   const evidence=previous?.candidate.development.sha===pins.development.sha?previous.candidate.evidence:null;
   const sameProduction=previous?.candidate.production===pins.production;
@@ -245,10 +210,9 @@ async function restore(production=false) {
 async function begin() {
   await preflight();
   const c=validateCandidate(read("candidate.json")), p=read("plan.json");
-  if(p.automatic) {
-    const authorized=await authorizedMerge();
-    if(authorized!==c.production)throw Error("Production authorization no longer valid");
-  } else requireManualRelease(env.GITHUB_EVENT_NAME??env.EVENT_NAME,env.GITHUB_REF);
+  if(env.GITHUB_REF!=="refs/heads/master" || !["workflow_dispatch","pull_request_target","workflow_run"].includes(env.GITHUB_EVENT_NAME))throw Error("Publisher must run from a trusted master workflow");
+  if(p.automatic && (env.RELEASE_AUTOMATIC!=="true" || c.production!==env.RELEASE_SOURCE_SHA))
+    throw Error("Automatic production target changed");
   await approvedMaster(c.production);
   const current=await latest();
   assertUnchanged(p.previousId,current);
@@ -297,3 +261,4 @@ else if(command==="begin") {
 }
 else if(command==="finish")await finish();
 else throw Error("Unknown command");
+

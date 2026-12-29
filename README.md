@@ -1,5 +1,9 @@
 # Psyche Monitoring
 
+[![DEV deployment](https://github.com/leweex95/psyche-monitoring/actions/workflows/deploy-dev.yml/badge.svg?branch=master)](https://github.com/leweex95/psyche-monitoring/actions/workflows/deploy-dev.yml) [![PROD deployment](https://github.com/leweex95/psyche-monitoring/actions/workflows/deploy.yml/badge.svg?branch=master)](https://github.com/leweex95/psyche-monitoring/actions/workflows/deploy.yml)
+
+[PROD](https://leweex95.github.io/psyche-monitoring/) · [DEV](https://leweex95.github.io/psyche-monitoring/dev/) · [Deployment guide](docs/DEPLOYMENT.md)
+
 ## Evidence and navigation
 
 The four workspace sections use shareable paths. Operations incident history
@@ -89,3 +93,4 @@ Historical M5 dashboard panel (PR #12) is superseded by the native workflow laun
 ### Workflow FinOps
 
 The local FinOps page shows retained workflow and provider usage with cache hit, cache miss, output and reasoning token coverage. Open a priced probe to see the versioned per-million rates and estimated category costs. Billing remains unavailable without provider invoice evidence. Existing synthetic memory experiments are observed read-only when the monitor shares the configured local memory report directory. Workflows without reported usage remain unavailable.
+

@@ -1,0 +1,322 @@
+name: Publish Pages internals
+on:
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        required: true
+      source_ref:
+        type: string
+        required: false
+        default: ''
+      source_sha:
+        type: string
+        required: false
+        default: ''
+      automatic:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+# Serialize planning, building, deployment and journal verification together.
+concurrency:
+  group: psyche-pages-release
+  cancel-in-progress: false
+  queue: max
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pages: read
+      deployments: read
+      pull-requests: read
+      issues: read
+    outputs:
+      ready: ${{ steps.plan.outputs.ready }}
+      production: ${{ steps.pins.outputs.production }}
+      development: ${{ steps.pins.outputs.development }}
+      refresh: ${{ steps.pins.outputs.refresh }}
+      dev_run: ${{ steps.pins.outputs.dev_run }}
+      dev_artifact: ${{ steps.pins.outputs.dev_artifact }}
+      prod_refresh: ${{ steps.pins.outputs.prod_refresh }}
+      prod_run: ${{ steps.pins.outputs.prod_run }}
+      prod_artifact: ${{ steps.pins.outputs.prod_artifact }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          path: history
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_MODE: ${{ inputs.mode }}
+          RELEASE_SOURCE_REF: ${{ inputs.source_ref }}
+          RELEASE_SOURCE_SHA: ${{ inputs.source_sha }}
+          RELEASE_AUTOMATIC: ${{ inputs.automatic }}
+          DEV_REF: ${{ inputs.dev_ref }}
+          DEV_SHA: ${{ inputs.dev_sha }}
+          PROD_SHA: ${{ inputs.prod_sha }}
+          TRUSTED_DEV_REFS: ${{ vars.TRUSTED_DEV_REFS }}
+          RELEASE_AUTOMATION_LOGINS: ${{ vars.RELEASE_AUTOMATION_LOGINS }}
+        run: node tools/scripts/pages-publisher.mjs plan
+      - id: pins
+        if: steps.plan.outputs.ready == 'true'
+        run: |
+          node -e 'const p=require("./plan.json"); console.log("production="+p.production+"\ndevelopment="+p.development.sha+"\nrefresh="+(!p.evidence)+"\ndev_run="+(p.devBuildRun||"")+"\ndev_artifact="+(p.devArtifact||"")+"\nprod_refresh="+(!p.prodFiles)+"\nprod_run="+(p.prodBuildRun||"")+"\nprod_artifact="+(p.prodArtifact||""))' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.ready == 'true'
+        with:
+          name: release-plan
+          path: plan.json
+          retention-days: 7
+
+  production:
+    needs: plan
+    if: needs.plan.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact: ${{ steps.upload_new.outputs.artifact-id || steps.upload_restored.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        if: needs.plan.outputs.prod_refresh == 'true'
+        with:
+          ref: ${{ needs.plan.outputs.production }}
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-plan
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: needs.plan.outputs.prod_refresh == 'true'
+        working-directory: source
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          npm run build
+          npx playwright install --with-deps chromium
+          npm run test:browser
+      - name: Restore pinned production build
+        id: restore
+        if: needs.plan.outputs.prod_refresh == 'false'
+        continue-on-error: true
+        run: node tools/scripts/pages-publisher.mjs restore-production
+      - name: Restore original production artifact
+        if: needs.plan.outputs.prod_refresh == 'false' && steps.restore.outcome == 'failure'
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.plan.outputs.prod_artifact }}
+          path: production-dist
+          run-id: ${{ needs.plan.outputs.prod_run }}
+          github-token: ${{ github.token }}
+      - if: needs.plan.outputs.prod_refresh == 'false'
+        run: node tools/scripts/pages-publisher.mjs verify-production
+      - uses: actions/upload-artifact@v4
+        id: upload_new
+        if: needs.plan.outputs.prod_refresh == 'true'
+        with:
+          name: production-build
+          path: source/dist/
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        id: upload_restored
+        if: needs.plan.outputs.prod_refresh == 'false'
+        with:
+          name: production-build
+          path: production-dist/
+          retention-days: 90
+
+  development:
+    needs: plan
+    if: needs.plan.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact: ${{ steps.upload_new.outputs.artifact-id || steps.upload_restored.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        if: needs.plan.outputs.refresh == 'true'
+        with:
+          ref: ${{ needs.plan.outputs.development }}
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-plan
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated n8n for new synthetic evidence
+        if: needs.plan.outputs.refresh == 'true'
+        run: npm install --prefix "$RUNNER_TEMP/benchmark-n8n" --no-audit --no-fund n8n@2.8.4
+      - name: Verify synthetic benchmark
+        if: needs.plan.outputs.refresh == 'true'
+        working-directory: source
+        env:
+          SOURCE_SHA: ${{ needs.plan.outputs.development }}
+          BENCHMARK_OUTPUT_ROOT: ${{ github.workspace }}/source
+        run: |
+          python3 scripts/verify-benchmark-demo.py --n8n-cli "$RUNNER_TEMP/benchmark-n8n/node_modules/n8n/bin/n8n" --evidence "$RUNNER_TEMP/benchmark-evidence.json"
+          python3 ../tools/scripts/publish-benchmark-evidence.py "$RUNNER_TEMP/benchmark-evidence.json"
+      - name: Restore the pinned development build
+        if: needs.plan.outputs.refresh == 'false'
+        id: restore
+        continue-on-error: true
+        run: node tools/scripts/pages-publisher.mjs restore
+      - name: Restore original build artifact
+        if: needs.plan.outputs.refresh == 'false' && steps.restore.outcome == 'failure'
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.plan.outputs.dev_artifact }}
+          path: development-dist
+          run-id: ${{ needs.plan.outputs.dev_run }}
+          github-token: ${{ github.token }}
+      - name: Verify restored build
+        if: needs.plan.outputs.refresh == 'false'
+        run: |
+          node tools/scripts/pages-publisher.mjs verify-restored
+      - if: needs.plan.outputs.refresh == 'true'
+        working-directory: source
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          npm run build
+          npx playwright install --with-deps chromium
+          npm run test:browser
+          npx vite build --base=/psyche-monitoring/dev/
+          grep -q '/psyche-monitoring/dev/assets/' dist/index.html
+      - uses: actions/upload-artifact@v4
+        id: upload_new
+        if: needs.plan.outputs.refresh == 'true'
+        with:
+          name: development-build
+          path: source/dist/
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        id: upload_restored
+        if: needs.plan.outputs.refresh == 'false'
+        with:
+          name: development-build
+          path: development-dist/
+          retention-days: 90
+
+  assemble:
+    needs: [plan, production, development]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-plan
+      - uses: actions/download-artifact@v4
+        with:
+          name: production-build
+          path: production
+      - uses: actions/download-artifact@v4
+        with:
+          name: development-build
+          path: development
+      - run: node tools/scripts/pages-publisher.mjs assemble
+        env:
+          DEV_ARTIFACT_ID: ${{ needs.development.outputs.artifact }}
+          PROD_ARTIFACT_ID: ${{ needs.production.outputs.artifact }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-metadata
+          path: |
+            plan.json
+            candidate.json
+          retention-days: 7
+
+  deploy:
+    needs: assemble
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pages: write
+      pull-requests: read
+      issues: read
+      deployments: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          path: history
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-metadata
+      - id: journal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_MODE: ${{ inputs.mode }}
+          RELEASE_AUTOMATIC: ${{ inputs.automatic }}
+          RELEASE_SOURCE_SHA: ${{ inputs.source_sha }}
+        run: node tools/scripts/pages-publisher.mjs begin
+      - id: pages
+        uses: actions/deploy-pages@v4
+      - name: Verify public manifest and commit journal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOURNAL_ID: ${{ steps.journal.outputs.id }}
+        run: node tools/scripts/pages-publisher.mjs finish
+

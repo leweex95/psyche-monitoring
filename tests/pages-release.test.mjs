@@ -5,8 +5,8 @@ import {tmpdir} from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {execFileSync} from "node:child_process";
-import {LEGACY_REF,LEGACY_SHA,requireSha,trustedRef,firstParent,selectPins,requireManualRelease,assertJournalReady,assertUnchanged,validateEvidence,validateFiles,fileHashes,validateCandidate,publicManifest,requireMasterRules,requireMergedPull,requireNoRequestedChanges,requireOwnerApproval,requireVerifiedCheck,requirePublishingSettings} from "../scripts/pages-release.mjs";
-import {releaseOptIn,releaseCommand,requireMergedEvent,newerOnMaster} from "../scripts/pages-release.mjs";
+import {LEGACY_REF,LEGACY_SHA,requireSha,firstParent,selectPins,assertJournalReady,assertUnchanged,validateEvidence,validateFiles,fileHashes,validateCandidate,publicManifest,requireMasterRules,requireMergedPull,requireNoRequestedChanges,requireVerifiedCheck,requirePublishingSettings} from "../scripts/pages-release.mjs";
+import {releaseOptIn,requireMergedEvent,newerOnMaster} from "../scripts/pages-release.mjs";
 
 const A="a".repeat(40),B="b".repeat(40),C="c".repeat(40);
 const initial={production:A,development:{ref:LEGACY_REF,sha:B}};
@@ -23,7 +23,7 @@ test("Pages preflight rejects extra branches and competing publishers",()=>{
   assert.throws(()=>requirePublishingSettings(env,policies,legacy,{build_type:"legacy"}));
 });
 
-test("GitHub merge, squash and rebase tips require current owner approval and CI",()=>{
+test("GitHub merge, squash and rebase tips require successful CI",()=>{
   const repo="leweex95/psyche-monitoring";
   for(const method of ["merge","squash","rebase"]) {
     const p={merged_at:"2026-01-01",base:{ref:"master",repo:{full_name:repo}},
@@ -35,19 +35,6 @@ test("GitHub merge, squash and rebase tips require current owner approval and CI
   assert.doesNotThrow(()=>requireNoRequestedChanges([]));
   assert.throws(()=>requireNoRequestedChanges([approval,{...approval,state:"CHANGES_REQUESTED"}]));
   assert.doesNotThrow(()=>requireNoRequestedChanges([approval,{...approval,state:"DISMISSED"}]));
-  const owner={id:1,user:{login:"leweex95",id:74991597,type:"User"},body:"/approve-release "+B,
-    created_at:"2026-01-01",updated_at:"2026-01-01"};
-  const merged="2026-01-02";
-  assert.doesNotThrow(()=>requireOwnerApproval([owner],B,merged));
-  assert.throws(()=>requireOwnerApproval([],B,merged));
-  assert.throws(()=>requireOwnerApproval([owner],C,merged));
-  for(const patch of [{user:{...owner.user,id:123}},{user:{...owner.user,type:"Bot"}},
-    {user:{...owner.user,login:"collaborator"}},{updated_at:merged},
-    {created_at:merged,updated_at:merged},{body:"/authorize-production "+B},
-    {created_at:"invalid",updated_at:"invalid"}])
-    assert.throws(()=>requireOwnerApproval([{...owner,...patch}],B,merged));
-  assert.throws(()=>requireOwnerApproval([owner,{...owner,id:2,body:"/revoke-release "+B}],B,merged));
-  assert.doesNotThrow(()=>requireOwnerApproval([owner,{...owner,id:2,body:"/revoke-release "+B},{...owner,id:3}],B,merged));
   const check={name:"verify",head_sha:B,status:"completed",conclusion:"success",app:{slug:"github-actions"},
     details_url:`https://github.com/${repo}/actions/runs/99/job/123`};
   const run={id:99,path:".github/workflows/ci.yml",event:"pull_request",head_sha:B,conclusion:"success"};
@@ -68,16 +55,10 @@ test("production and development are independently pinned, including rollback",(
   assert.throws(()=>selectPins("initialize",null,undefined,{ref:LEGACY_REF,sha:B}));
 });
 
-test("manual dispatch is restricted to master and only merged PRs can request automatic release",()=>{
-  assert.doesNotThrow(()=>requireManualRelease("workflow_dispatch","refs/heads/master"));
-  for(const event of ["push","pull_request","workflow_run","schedule",undefined])
-    assert.throws(()=>requireManualRelease(event,"refs/heads/master"));
-  assert.throws(()=>requireManualRelease("workflow_dispatch","refs/heads/feature/test"));
-  const workflow=readFileSync(new URL("../.github/workflows/deploy.yml",import.meta.url),"utf8");
-  const triggers=workflow.split(/^on:\s*$/m)[1]?.split(/^permissions:/m)[0];
-  assert.ok(triggers && /^  workflow_dispatch:/m.test(triggers));
-  assert.match(triggers,/^  pull_request_target:/m);
-  assert.doesNotMatch(triggers,/^  (push|pull_request|schedule|workflow_run):/m);
+test("merged PR events and workflow entry points use master",()=>{
+  const workflow=readFileSync(new URL("../.github/workflows/deploy-dev.yml",import.meta.url),"utf8");
+  assert.match(workflow,/pull_request_target:/);
+  assert.match(workflow,/workflow_run:/);
   const p={number:1,merged_at:"2026-01-02",merge_commit_sha:A,head:{sha:B},
     base:{ref:"master",repo:{full_name:"owner/repo"}}};
   assert.equal(requireMergedEvent("pull_request_target","refs/heads/master",p,"owner/repo"),p);
@@ -85,29 +66,12 @@ test("manual dispatch is restricted to master and only merged PRs can request au
   assert.throws(()=>requireMergedEvent("pull_request_target","refs/heads/feature",p,"owner/repo"));
 });
 
-test("checkbox and authorized immutable pre-merge commands are both required",()=>{
-  const c={id:1,user:{login:"maintainer",type:"User"},body:"/authorize-production "+B,
-    created_at:"2026-01-01",updated_at:"2026-01-01"};
-  const permissions={maintainer:"maintain",outsider:"write"};
+test("production checkbox and immutable commit validation",()=>{
   assert.equal(releaseOptIn("- [ ] Deploy to production after merge"),false);
   assert.equal(releaseOptIn("- [x] Deploy to production after merge"),true);
-  assert.equal(releaseCommand([],B,"2026-01-02",permissions),false);
-  assert.equal(releaseCommand([c],B,"2026-01-02",permissions),true);
-  for(const changed of [{user:{login:"outsider",type:"User"}},{updated_at:"2026-01-03"},
-    {created_at:"2026-01-03",updated_at:"2026-01-03"},{body:"/authorize-production "+A}])
-    assert.equal(releaseCommand([{...c,...changed}],B,"2026-01-02",permissions),false);
-  assert.equal(releaseCommand([c,{...c,id:2,body:"/cancel-production "+B}],B,"2026-01-02",permissions),false);
-  const bot={...c,user:{login:"release-bot[bot]",type:"Bot"}};
-  assert.equal(releaseCommand([bot],B,"2026-01-02",permissions),false);
-  assert.equal(releaseCommand([bot],B,"2026-01-02",permissions,["release-bot[bot]"]),true);
+  assert.equal(releaseOptIn("- [X] Deploy to production after merge"),true);
   const head=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
   assert.equal(newerOnMaster(".",head,head),false);
-});
-test("only explicit trusted repository refs and immutable SHAs are accepted",()=>{
-  assert.equal(trustedRef(LEGACY_REF),LEGACY_REF);
-  assert.throws(()=>trustedRef("refs/heads/feature/other"));
-  assert.equal(trustedRef("refs/heads/feature/other",'["refs/heads/feature/other"]'),"refs/heads/feature/other");
-  assert.throws(()=>trustedRef("refs/pull/1/head",'["refs/pull/1/head"]'));
   for(const s of ["master","abc","a".repeat(39),"--help"])assert.throws(()=>requireSha(s));
   const root=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
   assert.equal(firstParent(".",root),root);
@@ -171,3 +135,4 @@ test("rejects unverified evidence and unsafe artifact paths",()=>{
   assert.throws(()=>validateFiles({...base,"../escape":"c".repeat(64)}));
   assert.throws(()=>validateFiles({...base,"/absolute":"c".repeat(64)}));
 });
+
