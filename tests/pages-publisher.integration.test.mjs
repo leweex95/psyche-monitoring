@@ -22,7 +22,7 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
       GH_TOKEN:"mock",GITHUB_ACTOR:"test-actor",GITHUB_ACTOR_ID:"123",GITHUB_RUN_ID:String(run),GITHUB_RUN_ATTEMPT:"1",GITHUB_OUTPUT:output,
       DEV_ARTIFACT_ID:"1001",PROD_ARTIFACT_ID:"1002",
       MOCK_PAGES_STATE:stateFile,EVENT_NAME:"workflow_dispatch",GITHUB_EVENT_NAME:"workflow_dispatch",
-      TRUSTED_DEV_REFS:JSON.stringify([LEGACY_REF,ref]),...extra}});
+      TRUSTED_DEV_REFS:JSON.stringify([LEGACY_REF,ref,"refs/heads/master"]),...extra}});
   function plan(mode,extra={}) {run++;invoke("plan",{RELEASE_MODE:mode,PROD_SHA:master,...extra});return read("plan.json");}
   function put(name,content) {
     const f=path.join(dir,name);mkdirSync(path.dirname(f),{recursive:true});writeFileSync(f,content);
@@ -50,12 +50,15 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
     git("init","-b","master");
     git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","first");
     master=git("rev-parse","HEAD");const first=master;
-    const initial={refs:{[LEGACY_REF]:LEGACY_SHA,[ref]:B},deployments:[],legacyDeleted:true,legacyFilePresent:true};
+    const initial={refs:{[LEGACY_REF]:LEGACY_SHA,[ref]:B,"refs/heads/master":first},deployments:[],legacyDeleted:true,legacyFilePresent:true};
     write("state.json",initial);
     assert.throws(()=>plan("initialize")); // deleted state alone is insufficient
     initial.legacyFilePresent=false;
     write("state.json",initial);
     plan("initialize");assemble();begin();publish(1);
+    const defaultDev=plan("development",{DEV_REF:"",DEV_SHA:""});
+    assert.deepEqual(defaultDev.development,{ref:"refs/heads/master",sha:first});
+    assert.throws(()=>plan("development",{DEV_REF:"refs/heads/untrusted"}));
     git("-c","user.name=Test","-c","user.email=test@example.com","commit","--allow-empty","-m","second");
     master=git("rev-parse","HEAD");
     assert.throws(()=>plan("production",{EVENT_NAME:"push"}));

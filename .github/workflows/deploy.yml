@@ -12,8 +12,9 @@ on:
         default: production
         options: [production, development, rollback-production, initialize, recover, recover-previous]
       dev_ref:
-        description: Exact trusted ref (refs/heads/...)
+        description: Exact trusted ref (defaults to master)
         required: false
+        default: refs/heads/master
         type: string
       dev_sha:
         description: Optional full SHA reachable from the trusted ref

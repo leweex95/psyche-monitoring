@@ -206,7 +206,7 @@ async function plan() {
   let selected;
   if(mergeEvent) selected={ref:"refs/heads/master",sha:mergeSha};
   if(mode==="initialize") selected=await resolveRef(LEGACY_REF,LEGACY_SHA);
-  if(mode==="development" && !mergeEvent) selected=await resolveRef(env.DEV_REF,env.DEV_SHA||undefined);
+  if(mode==="development" && !mergeEvent) selected=await resolveRef(env.DEV_REF || "refs/heads/master",env.DEV_SHA||undefined);
   const pins=selectPins(mode,previous?.candidate,productionSha,selected);
   if(mergeEvent && previous?.candidate.development.ref==="refs/heads/master" &&
      newerOnMaster("history",mergeSha,previous.candidate.development.sha))

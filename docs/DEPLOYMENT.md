@@ -137,7 +137,8 @@ through a separately reviewed workflow change. Do not bypass hash checks.
 Run Publish monitoring environments from Actions with the workflow ref set to
 master. The operations are
 
-- development selects dev_ref, an exact refs/heads/... name. Optional dev_sha must
+- development defaults to refs/heads/master when dev_ref is blank. The ref must
+  be explicitly trusted. Optional dev_sha must
   be a full SHA reachable from that branch in this repository. Select the previous
   trusted SHA to roll back development.
 - production is the default. Run the workflow from master and leave prod_sha
