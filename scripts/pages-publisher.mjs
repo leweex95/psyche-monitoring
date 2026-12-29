@@ -219,7 +219,6 @@ function assemble() {
   if(!existsSync("production/index.html")||!existsSync("development/index.html"))throw Error("Missing environment entry point");
   if(existsSync("production/dev")||existsSync("production/release.json"))throw Error("Reserved production path");
   copyTree("production","site");
-  rmSync("site/ai-model-benchmark",{recursive:true,force:true});
   copyTree("development","site/dev");
   write("site/release.json",publicManifest(c));
   write("candidate.json",c);

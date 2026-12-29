@@ -1,0 +1,10 @@
+{
+  "repository": "leweex95/psyche",
+  "sha": "9e9304dbb708881612e92e326abc275ff0956df4",
+  "files": {
+    "workflow.json": "aded4e69d774e14387c90902e9ac9bf3144d99cb1f09ab000022067b841d389c",
+    "README.md": "2e8b2aeaacdc02cd7374685fe8de2d413c073954008c20be4098183defaba3a3",
+    "evidence.json": "94fb02d3a9d578bc2ec9279604d7f61299c2972ead6699dea78e9ff1e8361cef",
+    "MODEL-RECOMMENDATION.md": "b7d1b43c5edd5043291a79209ac5522a2b9544ab6e03474285233231845059de"
+  }
+}

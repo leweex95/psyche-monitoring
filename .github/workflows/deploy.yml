@@ -123,7 +123,6 @@ jobs:
           npm run build
           npx playwright install --with-deps chromium
           npm run test:browser
-          rm -rf dist/ai-model-benchmark
       - name: Restore pinned production build
         id: restore
         if: needs.plan.outputs.prod_refresh == 'false'

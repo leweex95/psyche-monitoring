@@ -174,7 +174,7 @@ export function validateFiles(files,environment="development") {
      (environment==="development" && !files["ai-model-benchmark/run.json"])) throw Error("Invalid file manifest");
   for(const [name,hash] of Object.entries(files)) {
     if(!/^[A-Za-z0-9_.\/-]+$/.test(name) || name.split("/").some(s=>!s || s==="." || s==="..") ||
-       (environment==="production" && (name==="release.json" || name.startsWith("dev/") || name.startsWith("ai-model-benchmark/"))) ||
+       (environment==="production" && (name==="release.json" || name.startsWith("dev/") || (name.startsWith("ai-model-benchmark/") && !["workflow.json","manifest.json","evidence.json","README.md","MODEL-RECOMMENDATION.md","run.json"].includes(name.slice("ai-model-benchmark/".length))))) ||
        !/^[a-f0-9]{64}$/.test(hash)) throw Error("Invalid development file entry");
   }
   return files;

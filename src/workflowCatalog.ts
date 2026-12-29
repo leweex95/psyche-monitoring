@@ -4,6 +4,7 @@ export type Category="Safety"|"Conversation"|"Memory"|"Retrieval"|"Providers"|"O
 type Entry={name:string;purpose:string;category:Category};
 // Labels describe the checked-in evaluation contracts. Raw n8n names remain in the inspector.
 const catalog:Record<WorkflowKind,Entry>={
+ "portfolio-benchmark":{name:"AI Model Benchmark",purpose:"Compares synthetic model profiles and selects an eligible profile.",category:"Providers"},
  safety:{name:"Safety fallback",purpose:"Checks that safety responses still work when the model is unavailable.",category:"Safety"},
  "safety-live":{name:"Safety evaluation",purpose:"Checks responses to safety concerns, e.g. self-harm, distress and requests for diagnosis.",category:"Safety"},
  retrieval:{name:"Local memory retrieval",purpose:"Checks whether local search retrieves the expected memories.",category:"Retrieval"},

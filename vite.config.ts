@@ -16,7 +16,7 @@ function dashboardEntryPages(): Plugin {
     },
     closeBundle() {
       const html = readFileSync(resolve(output, "index.html"), "utf8");
-      for (const slug of Object.values(dashboardRoutes)) {
+      for (const slug of [...Object.values(dashboardRoutes),"ai-model-benchmark"]) {
         const directory = resolve(output, slug);
         mkdirSync(directory, { recursive: true });
         writeFileSync(resolve(directory, "index.html"),
