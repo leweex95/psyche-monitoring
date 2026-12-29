@@ -4,21 +4,24 @@
 
 Each feature starts from master and has one pull request targeting master. CI runs
 unit tests, the TypeScript/Vite build and Playwright. A PR also gets a downloadable
-offline preview artifact. Merging a PR publishes production only with the
-explicit release authorization described below. A development
-deployment is an independent selection and needs no PR. Trusted feature branches
-can be deployed to /dev/ before merging.
+offline preview artifact. Every merged master PR automatically selects its
+merge SHA for DEV. PROD remains independently pinned unless explicitly
+authorized. Trusted feature branches can still be selected for DEV before merge.
+A delayed merge event cannot move a master-based DEV pin backwards.
 
 ## Owner approval and production opt-in
 
-Before merging, the repository owner (`leweex95`, GitHub account ID 74991597)
+For automatic production release, before merging, the repository owner (`leweex95`, GitHub account ID 74991597)
 comments `/approve-release <full PR head SHA>` after reviewing changes and CI.
 Repeat after new commits; `/revoke-release <full PR head SHA>` cancels approval.
 Only an unedited owner comment created strictly before merging counts. This
 is not an independent review; agents using the owner account act on the owner's
 authority. Outstanding requests for changes still block publication. A PR lacking
 owner approval may merge under GitHub rules but cannot publish to production.
-The approval is separate from automatic release authorization.
+The approval is separate from automatic production release authorization.
+An owner-initiated manual production dispatch supplies release authorization
+for its exact selected master SHA. It still requires a merged PR, successful
+exact-head CI, no outstanding change requests, and all publisher checks.
 
 The PR template leaves **Deploy to production after merge** unchecked. To opt in,
 check it and have a repository maintainer or administrator comment
@@ -137,11 +140,13 @@ master. The operations are
 - development selects dev_ref, an exact refs/heads/... name. Optional dev_sha must
   be a full SHA reachable from that branch in this repository. Select the previous
   trusted SHA to roll back development.
-- production requires prod_sha, the full SHA of the eligible master commit to
-  release. Select it explicitly after CI and review. Unapproved or unchecked
-  merges do not trigger publishing.
+- production is the default. Run the workflow from master and leave prod_sha
+  blank to release the selected master commit. The owner dispatch authorizes
+  that SHA. Optionally enter a full eligible master SHA to select another
+  commit. Other actors still need pre-merge owner approval. CI and merged-PR
+  checks remain mandatory.
 - rollback-production requires prod_sha, a previously eligible master commit on
-  first-parent history. The same approval and CI checks apply.
+  first-parent history. The same authorization and CI checks apply.
 - initialize requires prod_sha for the first production pin and uses the pinned
   legacy development SHA. It is accepted only when no journal exists.
 - recover republishes the latest candidate as a new journal entry and verifies
