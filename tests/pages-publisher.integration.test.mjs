@@ -19,7 +19,7 @@ test("publisher serializes releases, rejects stale plans and recovers interrupte
   let master,run=100;
   const invoke=(command,extra={})=>execFileSync(process.execPath,["--import",mock,publisher,command],{cwd:dir,stdio:"pipe",
     env:{...process.env,GITHUB_REPOSITORY:"leweex95/psyche-monitoring",GITHUB_REF:"refs/heads/master",
-      GH_TOKEN:"mock",GITHUB_RUN_ID:String(run),GITHUB_RUN_ATTEMPT:"1",GITHUB_OUTPUT:output,
+      GH_TOKEN:"mock",GITHUB_ACTOR:"test-actor",GITHUB_ACTOR_ID:"123",GITHUB_RUN_ID:String(run),GITHUB_RUN_ATTEMPT:"1",GITHUB_OUTPUT:output,
       DEV_ARTIFACT_ID:"1001",PROD_ARTIFACT_ID:"1002",
       MOCK_PAGES_STATE:stateFile,EVENT_NAME:"workflow_dispatch",GITHUB_EVENT_NAME:"workflow_dispatch",
       TRUSTED_DEV_REFS:JSON.stringify([LEGACY_REF,ref]),...extra}});
