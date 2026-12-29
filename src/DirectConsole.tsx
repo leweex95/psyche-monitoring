@@ -260,9 +260,11 @@ export function DirectConsole({showDeploymentStatus=false}:{showDeploymentStatus
 
  {connectionError&&view==="settings"&&<section className="panel connection-guide" aria-label="Local monitor setup">
   <h2>Start the local monitor</h2>
-  <p>On the Windows computer that runs Psyche, open PowerShell and run the monitoring launcher. Keep its window open.</p>
+  <p>For automatic startup at Windows sign-in, run this once after updating Psyche and building the monitoring checkout.</p>
+  <pre><code>{'& "$env:USERPROFILE\\Desktop\\psyche\\integrations\\n8n\\autostart-monitoring.ps1"'}</code></pre>
+  <p>For a temporary session, run the launcher and keep its window open.</p>
   <pre><code>{'& "$env:USERPROFILE\\Desktop\\psyche\\integrations\\n8n\\start-monitoring-bg.ps1"'}</code></pre>
-  <p>If n8n is also stopped, start your existing n8n instance first. The monitor launcher waits for n8n.</p>
+  <p>The scheduled monitor reconnects when n8n is available. The PC must be awake and signed in.</p>
   <p>On GitHub Pages, open the site controls beside the address bar, then Site settings. Allow local network access if your browser offers that permission. Return here and select Retry connection.</p>
  </section>}
  {needsKey&&view==="settings"&&<section className="panel direct-connect"><div><h2>Connect your existing n8n instance</h2><p className="muted small">Paste the API key you already use for n8n. Do not generate another one. Psyche protects it with Windows DPAPI and reuses it when the local monitor restarts.</p></div><div className="direct-connect-form"><label className="direct-label">Existing n8n API key<input type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)} placeholder="Paste your existing key"/></label><button className="primary" disabled={busy||!key.trim()} onClick={()=>void perform(async()=>{const value=key.trim();setKey("");setSnapshot(await client.connect(value));setView("overview")})}>{busy?"Connecting…":"Connect to n8n"}</button></div><small className="muted">The key is protected locally. Monitoring reads bounded workflow, execution and cost summaries; GitHub Pages does not store them.</small></section>}
